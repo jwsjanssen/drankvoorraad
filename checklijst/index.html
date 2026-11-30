@@ -40,12 +40,13 @@ if(location.protocol==='http:'&&/(^|\.)kadehoreca\.nl$/.test(location.hostname))
 <script>
 /* de receptie krijgt hier ook de sleutelcontrole van de garage (sleutels.js); die heeft de parkeergegevens nodig */
 (function(){var k=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1],park=(window.DV_PLEKKEN||[]).some(function(p){return p.park&&p.key===k});
-window.DV_PREFIXES=['check','checklog'].concat(park?['park','parklog']:[]);window.DV_TITLE='Checklijsten'})();
+window.DV_PREFIXES=['check','checklog','logboek'].concat(park?['park','parklog']:[]);window.DV_TITLE='Checklijsten'})();
 </script>
 <script src="../backend.js"></script>
 <script src="../checklijst.js"></script>
 <script src="../sleutels.js"></script>
 <script src="../doorlopend.js"></script>
+<script src="../logboek.js"></script>
 <script src="../menu.js"></script>
 </body>
 </html>

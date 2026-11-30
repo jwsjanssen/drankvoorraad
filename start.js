@@ -13,7 +13,7 @@ if(where)where.textContent=SES.label;
 if(SES.loc)document.body.setAttribute('data-loc',SES.loc);
 
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
-var COLS=['check','checklog','park','parklog','temp','templog'],D={},got={},ready=false;
+var COLS=['check','checklog','park','parklog','temp','templog','logboek'],D={},got={},ready=false;
 COLS.forEach(function(c){D[c]={}});
 /* welke afdeling staat open: een afdeling altijd zichzelf, management kiest er één of ziet ze allemaal */
 var VIEWKEY=SES.mgmt?((/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||''):SES.plek;
@@ -188,6 +188,14 @@ function tempCard(s){
   return card(p.key+'/','Temperaturen','',t.bad?'bad':left?'warn':'',t.bad?pill('bad','Actie nodig'):left?pill('warn',left+' nog te meten'):pill('good','Bij'),L);
 }
 
+/* logboek (zie logboek.js; rekenregels in plekken.js) */
+function logCard(p){
+  var g=window.DV_LOGBOEK.state(D.logboek,p.key,new Date()),L=[];
+  if(g.urgent)L.push(['Dringende acties',pill('bad',g.urgent+' dringend')]);
+  L.push(['Acties uit het logboek',g.open?pill('warn',g.open+' open'):pill('good','Niets open')]);
+  L.push(['Genoteerd sinds gisteren 07:00',pill('',n(g.fresh,'notitie','notities'))]);
+  return card('logboek/?p='+p.key,'Logboek','Opmerkingen van gasten en collega\'s',g.urgent?'bad':g.open?'warn':'',g.urgent?pill('bad',n(g.open,'actie','acties')+' open'):g.open?pill('warn',n(g.open,'actie','acties')+' open'):pill('good','Bij'),L);
+}
 function renderPlek(p){
   var s=summary(p),td=today();
   var h='<section class="stack">'+(SES.mgmt?'<a class="gate-back" href="./">‹ Alle afdelingen</a>':'')
@@ -196,7 +204,7 @@ function renderPlek(p){
   else{
     h+='<div class="note ovsum '+(s.bad?'bad':s.open?'warn':'good')+'" role="status"><b>'+(s.open?n(s.open,'taak staat','taken staan')+' nog open'+(s.bad?', waarvan '+s.bad+' te laat of met actie nodig':'')+'.':'Alles is bij.')+'</b> '
       +(s.open?'Tik hieronder op een onderdeel om het af te handelen.':'Er staat op dit moment niets open.')+'</div>';
-    h+='<div class="ovgrid">'+(p.park?parkCard(s):'')+checkCard(s)+(p.temp?tempCard(s):'')+'</div>';
+    h+='<div class="ovgrid">'+(p.park?parkCard(s):'')+checkCard(s)+(p.log&&window.DV_LOGBOEK?logCard(p):'')+(p.temp?tempCard(s):'')+'</div>';
   }
   h+='<div class="tiles">'+(p.haccp?tile('haccp/?p='+p.key,'HACCP','Leveringen, kerntemperaturen, terugkoelen en frituur'):'')
     +tile('voorraad/','Voorraad',SES.mgmt?'Tellen, bestellen en producten, per locatie en afdeling':'Tellen, bestellen en de producten van je afdeling')+'</div></section>';
@@ -214,6 +222,7 @@ function renderAll(){
     var late=s?s.check.filter(function(x){return x.st==='laat'}).length:0,todo=s?s.check.filter(function(x){return x.l.freq==='dag'&&(x.st==='bezig'||x.st==='open')}).length:0;
     var rm=s&&s.rem&&!s.rem.done?1:0;
     c+=chip('checklijst/?p='+p.key,'Checklijsten',!s||(!s.check.length&&!s.rem)?'':late?'bad':todo+rm?'warn':'good',!s||(!s.check.length&&!s.rem)?'':late?late+' te laat':todo+rm?(todo+rm)+' open':'✓');
+    if(p.log&&window.DV_LOGBOEK){var g=s?window.DV_LOGBOEK.state(D.logboek,p.key,new Date()):null;c+=chip('logboek/?p='+p.key,'Logboek',!g?'':g.urgent?'bad':g.open?'warn':'good',!g?'':g.open?g.open+' open':g.fresh?g.fresh+' nieuw':'✓')}
     if(p.temp){var t=s&&s.temp;c+=chip(p.key+'/','Temperaturen',!t||!t.set?'':t.bad?'bad':t.done<t.total?'warn':'good',!t||!t.set?'':t.bad?t.bad+' te warm':t.done<t.total?t.done+'/'+t.total:'✓')}
     if(p.haccp)c+=chip('haccp/?p='+p.key,'HACCP','','');
     h+='<div class="menu-plek"><a class="ovname" href="?p='+p.key+'"><b>'+esc(p.area)+'</b>'+(s?(s.open?'<span class="pill '+(s.bad?'bad':'warn')+'">'+s.open+' open</span>':'<span class="pill good">Bij</span>'):'')+'</a><span class="menu-chips">'+c+'</span></div>';

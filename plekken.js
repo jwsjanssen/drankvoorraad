@@ -1,11 +1,12 @@
 /* De plekken (afdeling per locatie) en wat er per plek is. Gebruikt door het menu en de checklijsten.
    Een plek toevoegen: hier een regel erbij. temp:true = er is ook een temperatuurpagina (map <key>/);
    haccp:true = er zijn HACCP-registraties (leveringen, kerntemperaturen, terugkoelen, frituur);
-   park:true = hier worden de parkeerplekken beheerd. */
+   park:true = hier worden de parkeerplekken beheerd;
+   log:true = deze plek heeft een logboek (logboek.js). */
 window.DV_PLEKKEN=[
   {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true},
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true},
-  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true},
+  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping'},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true},
   {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true}
@@ -48,6 +49,31 @@ window.DV_DOORLOPEND={
   docId:function(K,slot){return K+'_rt-'+slot.day.slice(0,7)},
   record:function(logs,K,slot){var d=logs[K+'_rt-'+slot.day.slice(0,7)],dd=d&&d.r&&d.r[slot.day.slice(8)];return (dd&&dd[slot.hm])||null},
   day:function(logs,K,day){var d=logs[K+'_rt-'+day.slice(0,7)];return (d&&d.r&&d.r[day.slice(8)])||{}}
+};
+/* Logboek (logboek.js): logboek/<plek>_<JJJJ-MM> {e:{<id>:{t,room,guest,text,action,to,urgent,by,f,done,reopen,gone}}}
+   Een notitie staat open zolang er een actie nodig is die niet is afgehandeld (of die weer is opengezet). */
+window.DV_LOGBOEK={
+  entries:function(docs,K){
+    var out=[];
+    Object.keys(docs||{}).forEach(function(id){
+      if(id.indexOf(K+'_')!==0)return;
+      var e=(docs[id]||{}).e||{};
+      Object.keys(e).forEach(function(k){
+        var x=e[k];if(!x||x.gone||!x.t)return;
+        var done=x.done&&x.done.at&&!(x.reopen&&x.reopen.at>x.done.at)?x.done:null;
+        out.push({id:k,doc:id,t:x.t,room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
+          done:done,reopen:x.reopen||null,open:!!x.action&&!done,
+          f:Object.keys(x.f||{}).map(function(i){var y=x.f[i]||{};return {id:i,t:y.t||'',by:y.by||'',text:y.text||''}}).filter(function(y){return y.text}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:0})});
+      });
+    });
+    return out.sort(function(a,b){return a.t<b.t?1:a.t>b.t?-1:0});
+  },
+  /* het ochtendoverzicht loopt vanaf gisteren 07:00 */
+  since:function(now){var d=new Date(now.getTime());d.setDate(d.getDate()-1);d.setHours(7,0,0,0);return d.toISOString()},
+  state:function(docs,K,now){
+    var es=this.entries(docs,K),s=this.since(now||new Date());
+    return {open:es.filter(function(x){return x.open}).length,urgent:es.filter(function(x){return x.open&&x.urgent}).length,fresh:es.filter(function(x){return x.t>=s}).length};
+  }
 };
 /* Sleutelcontrole van de garage (sleutels.js): per dienst, in het uur voor de dienstwissel.
    parklog/<plek>_sl-<JJJJ> {k:{<JJJJ-MM-DDTHH>:{ok,missing,note,at,by}}}, HH = het beginuur van de controle */

@@ -7,7 +7,7 @@ var top=document.querySelector('.top'),brand=document.querySelector('.top .brand
 if(!top||!brand)return;
 var PLEKKEN=window.DV_PLEKKEN||[];
 var here=document.body.getAttribute('data-page')||(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
-var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /* start | voorraad | inkoop | temp | check | haccp | park */
+var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /* start | voorraad | inkoop | temp | check | haccp | park | log */
 var base=mod==='start'?'':'../';
 /* wie is er ingelogd: een afdeling ziet alleen haar eigen plek, management alles */
 var SES=window.DV_SESSION||null,mgmt=!SES||SES.mgmt;
@@ -35,6 +35,7 @@ PLEKKEN.forEach(function(p){
   h+='<div class="menu-plek'+(cur?' cur':'')+'"><b>'+esc(p.area)+'</b><span class="menu-chips">'
     +(p.park?chip('Parkeren',base+'parkeren/?p='+p.key,cur&&mod==='park'):'')
     +chip('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check')
+    +(p.log?chip('Logboek',base+'logboek/?p='+p.key,cur&&mod==='log'):'')
     +(p.temp?chip('Temperaturen',base+p.key+'/',cur&&mod==='temp'):'')
     +(p.haccp?chip('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'):'')
     +'</span></div>';

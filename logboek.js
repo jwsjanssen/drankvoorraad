@@ -1,0 +1,293 @@
+/* Logboek van de receptie: belangrijke opmerkingen van gasten en collega's, met de actie die nodig is.
+   Op elke pagina van de receptie staat rechtsonder een kleine knop "Logboek"; een tik maakt hem groot
+   (notitie schrijven, zien wat er openstaat). De hele lijst staat op logboek/?p=<plek>; daar opent management
+   elke ochtend het ochtendoverzicht: alle open acties en alles wat sinds gisteren 07:00 is genoteerd.
+   Gegevens (zie backend.js):
+     logboek/<plek>             instelling: {page, to:['<naam>',…]}  de namen bij "Gericht aan" (staan niet in de code)
+     logboek/<plek>_<JJJJ-MM>   notities, in de maand van noteren:
+        {page, e:{<id>:{t,room,guest,text,action,to:[…],urgent,by,
+                        f:{<id>:{t,by,text}}        aanvullingen
+                        done:{at,by,note}           afgehandeld
+                        reopen:{at,by,note}         weer opengezet (geldt als het na done ligt)
+                        gone,goneBy,goneNote}}}     verwijderd, alleen door management
+   Een notitie wordt niet achteraf herschreven: verbeteren of aanvullen gaat met een aanvulling, zodat altijd
+   te zien blijft wat er wanneer is genoteerd. De rekenregels (open, sinds gisteren) staan in plekken.js: DV_LOGBOEK. */
+(function(){
+'use strict';
+var PLEKKEN=window.DV_PLEKKEN||[],SES=window.DV_SESSION||null,C=window.DV_LOGBOEK;
+var MODULE=document.body.getAttribute('data-module')||'',PAGE=MODULE==='log';
+var view=PAGE?document.getElementById('view'):null,where=document.getElementById('where');
+if(!SES||!C||!window.claude||!window.claude.use){if(view&&!SES)view.innerHTML='';return}
+var metLog=PLEKKEN.filter(function(p){return p.log});
+var pageKey=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
+var KEY=SES.mgmt?(PAGE?(pageKey||(metLog.length===1?metLog[0].key:'')):''):SES.plek;
+var P=metLog.filter(function(p){return p.key===KEY})[0];
+if(PAGE&&where)where.textContent=P?P.loc+' · '+P.area:SES.label;
+if(!P){if(view)view.innerHTML='<div class="empty"><h3>Geen logboek</h3><p>Voor deze afdeling is er geen logboek.</p></div>';return}
+if(PAGE)document.body.setAttribute('data-loc',P.loc.toLowerCase());
+var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
+
+/* de opmaak hoort bij dit bestand, zodat het logboek op elke pagina hetzelfde werkt */
+(function(){
+  var src=(document.currentScript&&document.currentScript.src)||'',l=document.createElement('link');
+  l.rel='stylesheet';l.href=src?src.replace(/logboek\.js(\?.*)?$/,'logboek.css'):ROOT+'logboek.css';document.head.appendChild(l);
+})();
+
+var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],
+    MAAND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+var S={db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',inline:null,to:[],root:null};
+var toastT;
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function $(s){return S.root?S.root.querySelector(s):null}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem('dv.'+k);localStorage.setItem('dv.'+k,v)}catch(e){return null}}
+function p2(n){return (n<10?'0':'')+n}
+function ymd(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
+function tijd(iso){var d=new Date(iso);return isNaN(d)?'':p2(d.getHours())+':'+p2(d.getMinutes())}
+function dag(iso){var d=new Date(iso);return isNaN(d)?'':DAGEN[d.getDay()]+' '+d.getDate()+' '+MND[d.getMonth()]}
+function dagTijd(iso){return dag(iso)+' '+tijd(iso)}
+function newId(){return 'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+function toast(msg){
+  var t=document.getElementById('toast');
+  if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');document.body.appendChild(t)}
+  t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},4200);
+}
+function names(){var a=S.cfg&&S.cfg.to;return Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[]}
+function all(){return C.entries(S.docs,KEY)}
+
+/* ---------- concept: wat je aan het typen was blijft staan als je naar een andere pagina gaat ---------- */
+function draftGet(){try{return JSON.parse(sessionStorage.getItem('dv.lbDraft')||'null')||{}}catch(e){return {}}}
+function draftSet(o){try{if(o)sessionStorage.setItem('dv.lbDraft',JSON.stringify(o));else sessionStorage.removeItem('dv.lbDraft')}catch(e){}}
+function draftKeep(){
+  var f=$('#lb-form');if(!f)return;
+  var o={room:$('#lb-room').value,guest:$('#lb-guest').value,text:$('#lb-text').value,action:$('#lb-action').value,to:S.to,urgent:$('#lb-urgent').checked};
+  draftSet(o.room||o.guest||o.text||o.action||o.to.length||o.urgent?o:null);
+}
+
+/* ---------- formulier ---------- */
+function toHtml(){
+  var ns=names();if(!ns.length)return '';
+  return '<div class="field"><span class="lb-lab" id="lb-to-l">Gericht aan <small>niets gekozen = voor iedereen</small></span><div class="lb-to" role="group" aria-labelledby="lb-to-l">'
+    +ns.map(function(n){return '<button type="button" class="lb-chip" data-to="'+esc(n)+'" aria-pressed="'+(S.to.indexOf(n)>=0)+'">'+esc(n)+'</button>'}).join('')+'</div></div>';
+}
+function formHtml(){
+  var d=draftGet();S.to=Array.isArray(d.to)?d.to.filter(function(n){return names().indexOf(n)>=0}):[];
+  return '<form class="lb-form" id="lb-form" novalidate>'
+    +'<div class="lb-row2"><div class="field"><label for="lb-room">Kamer</label><input class="input" id="lb-room" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="hotelgast" value="'+esc(d.room||'')+'"></div>'
+    +'<div class="field"><label for="lb-guest">Naam gast</label><input class="input" id="lb-guest" autocomplete="off" maxlength="80" value="'+esc(d.guest||'')+'"></div></div>'
+    +'<div class="field"><label for="lb-text">Probleem of opmerking</label><textarea class="input" id="lb-text" rows="3" maxlength="1500" placeholder="Wat is er gebeurd of gezegd?">'+esc(d.text||'')+'</textarea></div>'
+    +'<div class="field"><label for="lb-action">Actie die nodig is <small>leeg laten als er niets hoeft te gebeuren</small></label><textarea class="input" id="lb-action" rows="2" maxlength="600" placeholder="Wat moet er nog gebeuren?">'+esc(d.action||'')+'</textarea></div>'
+    +'<div id="lb-tobox">'+toHtml()+'</div>'
+    +'<label class="lb-urgent"><input type="checkbox" id="lb-urgent"'+(d.urgent?' checked':'')+'><span><b>Dringend</b> <small>moet vandaag nog worden opgepakt</small></span></label>'
+    +'<div class="field"><label for="lb-naam">Je naam</label><input class="input" id="lb-naam" autocomplete="name" maxlength="60" value="'+esc((ls('naam')||'').trim())+'"></div>'
+    +'<p class="muted lb-hint">De tijd wordt automatisch genoteerd.</p>'
+    +'<p class="gate-msg" id="lb-msg" role="alert" style="min-height:0"></p>'
+    +'<button class="btn primary" type="submit" id="lb-save">Opslaan in het logboek</button></form>';
+}
+function msg(t){var m=$('#lb-msg');if(m)m.textContent=t}
+function saveNew(){
+  var text=$('#lb-text').value.trim(),nf=$('#lb-naam'),nm=nf.value.trim(),btn=$('#lb-save');
+  if(!text){msg('Vul in wat het probleem of de opmerking is.');$('#lb-text').focus();return}
+  if(!nm){msg('Vul je naam in.');nf.focus();return}
+  ls('naam',nm);
+  var now=new Date(),id=newId(),e={},rec={t:now.toISOString(),room:$('#lb-room').value.trim(),guest:$('#lb-guest').value.trim(),text:text,action:$('#lb-action').value.trim(),to:S.to.slice(),urgent:$('#lb-urgent').checked,by:nm};
+  e[id]=rec;
+  var path='logboek/'+KEY+'_'+ymd(now).slice(0,7),patch={page:KEY,e:e};
+  btn.disabled=true;btn.textContent='Opslaan…';msg('');
+  S.db.doc(path).get().then(function(s){return s.exists?S.db.doc(path).update(patch):S.db.doc(path).set(patch)}).then(function(){
+    draftSet(null);S.to=[];
+    var box=$('#lb-formbox');if(box)box.innerHTML=formHtml();
+    if(PAGE){S.formOpen=false;syncForm()}
+    toast('Genoteerd in het logboek.');renderList(true);
+  },function(){btn.disabled=false;btn.textContent='Opslaan in het logboek';msg('Opslaan lukt niet. Controleer je internetverbinding en probeer het opnieuw.')});
+}
+
+/* ---------- notities tonen ---------- */
+function match(x){
+  if(S.who&&x.to.indexOf(S.who)<0)return false;
+  if(!S.q)return true;
+  var q=S.q.toLowerCase();
+  return [x.room,x.guest,x.text,x.action,x.by,x.to.join(' ')].concat(x.f.map(function(f){return f.text+' '+f.by})).join(' ').toLowerCase().indexOf(q)>=0;
+}
+function inlineHtml(x){
+  var k=S.inline.kind,lab={done:'Wat is er gedaan? <small>optioneel</small>',f:'Aanvulling',reopen:'Waarom staat dit weer open? <small>optioneel</small>',del:'Reden van verwijderen <small>optioneel</small>'}[k];
+  var go={done:'Afgehandeld',f:'Aanvulling opslaan',reopen:'Weer openzetten',del:'Verwijderen'}[k];
+  return '<div class="lb-inline"><div class="field"><label for="lb-i-text">'+lab+'</label><textarea class="input" id="lb-i-text" rows="2" maxlength="800"></textarea></div>'
+    +'<div class="field"><label for="lb-i-naam">Je naam</label><input class="input" id="lb-i-naam" autocomplete="name" maxlength="60" value="'+esc((ls('naam')||'').trim())+'"></div>'
+    +'<p class="gate-msg" id="lb-i-msg" role="alert" style="min-height:0"></p>'
+    +'<div class="lb-btns"><button type="button" class="btn '+(k==='del'?'danger':'primary')+'" data-act="go">'+go+'</button><button type="button" class="btn" data-act="cancel">Annuleren</button></div></div>';
+}
+function entryHtml(x,metDag){
+  var who=[x.room?'Kamer '+x.room:'',x.guest].filter(Boolean).join(' · ');
+  var pills=(x.open&&x.urgent?'<span class="pill bad">Dringend</span>':'')+(x.open?'<span class="pill warn">Actie open</span>':x.done?'<span class="pill good">Afgehandeld</span>':'')
+    +(x.to.length?'<span class="pill">Voor '+esc(x.to.join(', '))+'</span>':'');
+  var h='<article class="lb-e'+(x.open?(x.urgent?' urgent':' open'):x.done?' done':'')+'" data-id="'+esc(x.id)+'" data-doc="'+esc(x.doc)+'">'
+    +'<div class="lb-top"><b class="lb-time">'+esc(metDag?dagTijd(x.t):tijd(x.t))+'</b>'+(who?'<span class="lb-who">'+esc(who)+'</span>':'')+'<span class="lb-pills">'+pills+'</span></div>'
+    +'<p class="lb-text">'+esc(x.text)+'</p>'
+    +(x.action?'<p class="lb-act"><b>Actie nodig:</b> '+esc(x.action)+'</p>':'')
+    +'<p class="lb-meta">Genoteerd door '+esc(x.by||'onbekend')+'</p>';
+  x.f.forEach(function(f){h+='<p class="lb-f"><b>'+esc(dagTijd(f.t)+' · '+f.by)+':</b> '+esc(f.text)+'</p>'});
+  if(x.done)h+='<p class="lb-f lb-ok"><b>Afgehandeld door '+esc(x.done.by||'onbekend')+' op '+esc(dagTijd(x.done.at))+(x.done.note?':':'')+'</b> '+esc(x.done.note||'')+'</p>';
+  else if(x.reopen&&x.reopen.at)h+='<p class="lb-f"><b>Weer opengezet door '+esc(x.reopen.by||'onbekend')+' op '+esc(dagTijd(x.reopen.at))+(x.reopen.note?':':'')+'</b> '+esc(x.reopen.note||'')+'</p>';
+  if(S.inline&&S.inline.id===x.id)h+=inlineHtml(x);
+  else h+='<div class="lb-btns">'+(x.open?'<button type="button" class="btn" data-act="done">Afgehandeld</button>':'')
+    +'<button type="button" class="btn ghost" data-act="f">Aanvulling</button>'
+    +(x.done&&x.action?'<button type="button" class="btn ghost" data-act="reopen">Weer openzetten</button>':'')
+    +(MGMT?'<button type="button" class="btn ghost" data-act="del">Verwijderen</button>':'')+'</div>';
+  return h+'</article>';
+}
+function byDay(list){
+  var h='',cur='';
+  list.forEach(function(x){var d=ymd(new Date(x.t));if(d!==cur){cur=d;h+='<h3 class="lb-day">'+esc(dag(x.t))+'</h3>'}h+=entryHtml(x,false)});
+  return h;
+}
+function openFirst(a,b){return (b.urgent-a.urgent)||(a.t<b.t?-1:a.t>b.t?1:0)}
+function listHtml(){
+  if(!S.ready)return '<p class="muted">Logboek laden…</p>';
+  var es=all().filter(match),since=C.since(new Date()),h='';
+  var open=es.filter(function(x){return x.open}).sort(openFirst);
+  if(!PAGE){
+    var day=new Date(Date.now()-864e5).toISOString(),rest=es.filter(function(x){return !x.open&&x.t>=day});
+    if(!open.length&&!rest.length)return '<p class="muted">Er staat niets open en er is de laatste 24 uur niets genoteerd.</p>';
+    if(open.length)h+='<h3 class="lb-day">Actie nodig · '+open.length+'</h3>'+open.map(function(x){return entryHtml(x,true)}).join('');
+    if(rest.length)h+='<h3 class="lb-day">Laatste 24 uur</h3>'+rest.map(function(x){return entryHtml(x,true)}).join('');
+    return h;
+  }
+  if(S.filter==='alles'){
+    var m=S.month||ymd(new Date()).slice(0,7),a=m.split('-'),inM=es.filter(function(x){return ymd(new Date(x.t)).slice(0,7)===m});
+    h='<div class="lb-month"><button type="button" class="btn" data-m="-1" aria-label="Vorige maand">‹</button><b>'+MAAND[+a[1]-1]+' '+a[0]+'</b><button type="button" class="btn" data-m="1" aria-label="Volgende maand">›</button></div>';
+    return h+(inM.length?byDay(inM):'<p class="muted">Geen notities in deze maand'+(S.q||S.who?' die bij je zoekopdracht passen':'')+'.</p>');
+  }
+  if(S.filter==='open')return open.length?open.map(function(x){return entryHtml(x,true)}).join(''):'<div class="note good">Er staan geen acties open.</div>';
+  var fresh=es.filter(function(x){return !x.open&&x.t>=since});
+  h='<div class="note '+(open.some(function(x){return x.urgent})?'bad':open.length?'warn':'good')+'" role="status"><b>'+(open.length?open.length+(open.length===1?' actie staat':' acties staan')+' open':'Er staan geen acties open')+'.</b> Sinds gisteren 07:00 '+(es.filter(function(x){return x.t>=since}).length)+' genoteerd.</div>';
+  if(open.length)h+='<h3 class="lb-day">Actie nodig · '+open.length+'</h3>'+open.map(function(x){return entryHtml(x,true)}).join('');
+  h+='<h3 class="lb-day">Overige notities sinds gisteren 07:00</h3>'+(fresh.length?fresh.map(function(x){return entryHtml(x,true)}).join(''):'<p class="muted">Geen andere notities.</p>');
+  return h;
+}
+function renderList(force){
+  var el=$('#lb-list');if(!el)return;
+  /* niet verversen terwijl iemand een aanvulling of afhandeling typt */
+  if(!force&&S.inline&&el.querySelector('.lb-inline'))return;
+  el.innerHTML=listHtml();
+  var b=$('.lb-badge');
+  if(b){var st=C.state(S.docs,KEY,new Date());b.textContent=st.open||'';b.hidden=!st.open;b.classList.toggle('bad',st.urgent>0);
+    var fab=$('#lb-fab');if(fab)fab.setAttribute('aria-label','Logboek'+(st.open?', '+st.open+' open':''))}
+  if(S.inline){var f=$('#lb-i-text');if(f)f.focus()}
+}
+function find(id){return all().filter(function(x){return x.id===id})[0]}
+function inlineSave(btn){
+  var x=find(S.inline.id),k=S.inline.kind,txt=$('#lb-i-text').value.trim(),nf=$('#lb-i-naam'),nm=nf.value.trim(),m=$('#lb-i-msg');
+  if(!x){S.inline=null;renderList(true);return}
+  if(k==='f'&&!txt){m.textContent='Vul de aanvulling in.';$('#lb-i-text').focus();return}
+  if(!nm){m.textContent='Vul je naam in.';nf.focus();return}
+  ls('naam',nm);
+  var now=new Date().toISOString(),p={};
+  if(k==='done')p.done={at:now,by:nm,note:txt};
+  else if(k==='reopen')p.reopen={at:now,by:nm,note:txt};
+  else if(k==='del'){p.gone=now;p.goneBy=nm;p.goneNote=txt}
+  else{p.f={};p.f[newId()]={t:now,by:nm,text:txt}}
+  var e={};e[x.id]=p;btn.disabled=true;
+  S.db.doc('logboek/'+x.doc).update({e:e}).then(function(){
+    S.inline=null;renderList(true);
+    toast({done:'Afgehandeld.',reopen:'Staat weer open.',del:'Notitie verwijderd.',f:'Aanvulling opgeslagen.'}[k]);
+  },function(){btn.disabled=false;m.textContent='Opslaan lukt niet. Controleer je internetverbinding en probeer het opnieuw.'});
+}
+
+/* ---------- gedeelde bediening ---------- */
+function onClick(ev){
+  var el=ev.target.closest('button');if(!el)return;
+  if(el.hasAttribute('data-to')){
+    var n=el.getAttribute('data-to'),i=S.to.indexOf(n);if(i>=0)S.to.splice(i,1);else S.to.push(n);
+    el.setAttribute('aria-pressed',String(i<0));draftKeep();return;
+  }
+  var act=el.getAttribute('data-act');
+  if(act==='cancel'){S.inline=null;renderList(true);return}
+  if(act==='go'){inlineSave(el);return}
+  if(act){var art=el.closest('.lb-e');if(art){S.inline={id:art.getAttribute('data-id'),kind:act};renderList(true)}return}
+  if(el.hasAttribute('data-m')){
+    var a=(S.month||ymd(new Date()).slice(0,7)).split('-'),d=new Date(+a[0],+a[1]-1+ +el.getAttribute('data-m'),1,12);
+    S.month=ymd(d).slice(0,7);renderList(true);return;
+  }
+  if(el.hasAttribute('data-f')){
+    S.filter=el.getAttribute('data-f');S.inline=null;
+    [].forEach.call(S.root.querySelectorAll('[data-f]'),function(b){b.setAttribute('aria-pressed',String(b===el))});
+    renderList(true);return;
+  }
+  if(el.id==='lb-new'){S.formOpen=!S.formOpen;syncForm();if(S.formOpen){var t=$('#lb-text');if(t)t.focus()}return}
+  if(el.id==='lb-print'){window.print();return}
+  if(el.id==='lb-fab'){toggle(!S.open);return}
+  if(el.id==='lb-x'){toggle(false)}
+}
+function bind(){
+  S.root.addEventListener('click',onClick);
+  S.root.addEventListener('submit',function(ev){if(ev.target.id==='lb-form'){ev.preventDefault();saveNew()}});
+  S.root.addEventListener('input',function(ev){
+    if(ev.target.id==='lb-q'){S.q=ev.target.value.trim();renderList(true);return}
+    if(ev.target.closest('#lb-form'))draftKeep();
+  });
+  S.root.addEventListener('change',function(ev){
+    if(ev.target.id==='lb-who'){S.who=ev.target.value;renderList(true)}
+    else if(ev.target.id==='lb-urgent')draftKeep();
+  });
+}
+function whoHtml(){
+  var ns=names();
+  return '<option value="">Gericht aan: alle</option>'+ns.map(function(n){return '<option'+(S.who===n?' selected':'')+'>'+esc(n)+'</option>'}).join('');
+}
+/* de namen bij "Gericht aan" komen uit de database en kunnen later binnenkomen dan de pagina */
+function syncNames(){
+  var box=$('#lb-tobox');if(box&&!box.firstChild)box.innerHTML=toHtml();
+  var w=$('#lb-who');if(w){w.innerHTML=whoHtml();w.hidden=!names().length}
+}
+
+/* ---------- de pagina (logboek/?p=<plek>) ---------- */
+function syncForm(){
+  var box=$('#lb-formbox'),b=$('#lb-new');if(!box)return;
+  box.hidden=!S.formOpen;if(b){b.textContent=S.formOpen?'Sluiten':'Nieuwe notitie';b.setAttribute('aria-expanded',String(S.formOpen))}
+}
+function buildPage(){
+  S.root=view;
+  var d=draftGet();S.formOpen=!!(d.text||d.action||d.room||d.guest);
+  view.innerHTML='<section class="stack lb-page"><div class="lb-head"><div><h2>Logboek</h2><span class="muted">Belangrijke opmerkingen van gasten en collega\'s, met de actie die nodig is.</span></div>'
+    +'<button type="button" class="btn primary" id="lb-new" aria-controls="lb-formbox">Nieuwe notitie</button></div>'
+    +'<div class="card" id="lb-formbox" hidden>'+formHtml()+'</div>'
+    +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="true">Ochtendoverzicht</button><button type="button" data-f="open" aria-pressed="false">Open acties</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
+    +'<select class="input" id="lb-who" aria-label="Gericht aan" hidden>'+whoHtml()+'</select>'
+    +'<input class="input" id="lb-q" type="search" placeholder="Zoek op kamer, naam of tekst" aria-label="Zoeken in het logboek">'
+    +'<button type="button" class="btn" id="lb-print">Afdrukken</button></div>'
+    +'<div id="lb-list" class="lb-list"></div></section>';
+  bind();syncForm();syncNames();renderList(true);
+}
+
+/* ---------- de knop rechtsonder (alle andere pagina's van de receptie) ---------- */
+function toggle(on){
+  S.open=on;var p=$('.lb-panel'),fab=$('#lb-fab');
+  p.hidden=!on;fab.setAttribute('aria-expanded',String(on));S.root.classList.toggle('is-open',on);
+  if(on){var box=$('#lb-formbox');if(!box.firstChild)box.innerHTML=formHtml();syncNames();renderList(true);var t=$('#lb-text');if(t)t.focus()}
+  else{S.inline=null;fab.focus()}
+}
+function buildWidget(){
+  var w=document.createElement('div');w.className='lb-w';S.root=w;
+  w.innerHTML='<button type="button" class="lb-fab" id="lb-fab" aria-expanded="false" aria-controls="lb-panel"><span class="lb-ico" aria-hidden="true"></span>Logboek<span class="lb-badge" hidden></span></button>'
+    +'<section class="lb-panel" id="lb-panel" role="dialog" aria-label="Logboek" hidden><header class="lb-ph"><h2>Logboek</h2><a href="'+ROOT+'logboek/?p='+KEY+'">Hele logboek</a><button type="button" class="lb-x" id="lb-x" aria-label="Logboek sluiten">×</button></header>'
+    +'<div class="lb-body"><div id="lb-formbox"></div><div id="lb-list" class="lb-list"></div></div></section>';
+  document.body.appendChild(w);
+  bind();
+  w.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&S.open){ev.stopPropagation();toggle(false)}});
+  renderList(true);
+}
+
+if(PAGE)buildPage();else buildWidget();
+window.claude.use('db').then(function(db){
+  if(!db)return;
+  S.db=db;
+  db.doc('logboek/'+KEY).onSnapshot(function(s){S.cfg=s.exists?s.data():null;syncNames()});
+  db.collection('logboek').limit(1000).onSnapshot(function(qs){
+    var o={};qs.docs.forEach(function(d){if(d.id.indexOf(KEY+'_')===0)o[d.id]=d.data()});
+    S.docs=o;S.ready=true;renderList(false);
+  });
+  /* het ochtendoverzicht schuift mee met de klok */
+  setInterval(function(){if(!document.hidden)renderList(false)},300000);
+});
+})();
