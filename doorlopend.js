@@ -12,6 +12,8 @@ var SES=window.DV_SESSION||null,T=window.DV_DOORLOPEND;
 if(!SES||SES.mgmt||!T||!window.claude||!window.claude.use)return;
 var KEY=SES.plek,SNOOZE=5*60000,FORCE=/[?&]doorlopend=1\b/.test(location.search);
 var S={db:null,cfg:null,logs:{},ready:false,el:null,snooze:0,slot:null,forced:false};
+/* 'Later' blijft gelden als je naar een andere pagina gaat */
+try{S.snooze=+sessionStorage.getItem('dv.rtLater')||0}catch(e){}
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem('dv.'+k);localStorage.setItem('dv.'+k,v)}catch(e){return null}}
@@ -57,7 +59,7 @@ function sync(){
   var b=boxes(),n=b.filter(function(c){return c.checked}).length,sv=S.el.querySelector('#rt-save');
   sv.hidden=!(n>0&&n<b.length);sv.textContent='Opslaan: '+n+' van '+b.length+' nagelopen';
 }
-function later(){S.snooze=Date.now()+SNOOZE;close()}
+function later(){S.snooze=Date.now()+SNOOZE;try{sessionStorage.setItem('dv.rtLater',String(S.snooze))}catch(e){}close()}
 function msg(t){var m=S.el&&S.el.querySelector('#rt-msg');if(m)m.textContent=t}
 function save(all,btn){
   var f=S.el.querySelector('#rt-naam'),nm=f.value.trim();
