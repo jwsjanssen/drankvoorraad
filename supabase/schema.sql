@@ -260,7 +260,7 @@ begin
   return r;
 end $$;
 
--- Logboek van parkeren. Bij elke wijziging in 'park/<plek>' en 'parklog/<plek>_...' legt de database zelf vast
+-- Actie log van parkeren (in de site: tabblad Actie log, alleen management). Bij elke wijziging in 'park/<plek>' en 'parklog/<plek>_...' legt de database zelf vast
 -- wat er veranderde (alleen de gewijzigde velden), wanneer, en via welke inlog. Het logboek staat in
 -- 'parklog/log_<plek>_<JJJJ-MM>': door voorraad_mag kan alleen management het lezen; een afdeling kan het niet
 -- lezen en niet wijzigen. Een fout in het logboek houdt het opslaan nooit tegen.

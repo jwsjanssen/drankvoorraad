@@ -5,7 +5,7 @@
      parklog/<plek>_<JJJJ-MM>      verhuringen en blokkades, in de maand van aankomst:
                                    {b:{<id>:{kind:'gast'|'blok',spot,name,room,from,to,t1,t2,plate,dep,keyOut,keyBack,depBack,mews,noshow,note,by,at,gone}}}
      parklog/<plek>_sl-<JJJJ>      sleutelcontrole per dienst (sleutels.js): {k:{<JJJJ-MM-DDTHH>:{ok,missing:[<plek-id>],note,at,by}}}
-     parklog/log_<plek>_<JJJJ-MM>  logboek, door de database bijgehouden en alleen voor management leesbaar: {e:{<id>:{t,via,s,id,nieuw,was,nu,snap}}}
+     parklog/log_<plek>_<JJJJ-MM>  actie log, door de database bijgehouden en alleen voor management leesbaar: {e:{<id>:{t,via,s,id,nieuw,was,nu,snap}}}
      park/<plek>_werkwijze         de procedure voor de receptie: {nl:'<markdown>', en:'<markdown>', at:'<JJJJ-MM-DD>'}
      parklog/<plek>_kb-<JJJJ>      kamerborg: niet meer in gebruik (tabblad weggehaald op 2026-11-30); bestaande documenten blijven ongemoeid
    Twee stappen: eerst reserveren (plek, naam, datums), en pas bij aankomst activeren (kamer, kenteken, borg, sleutel uit = keyOut).
@@ -160,7 +160,7 @@ function write(path,patch){
   chain[path]=p.then(null,function(){});
   return p;
 }
-/* bij elke wijziging gaat mee wie hem deed: het logboek (database, alleen voor management) leest dat uit */
+/* bij elke wijziging gaat mee wie hem deed: de actie log (database, alleen voor management) leest dat uit */
 function edited(f){f.editBy=me();f.editAt=new Date().toISOString();return f}
 function saveBooking(docId,bid,fields){var b={};b[bid]=edited(fields);return write('parklog/'+docId,{page:KEY,b:b})}
 function saveSpot(sid,fields){var o={};o[sid]=edited(fields);return write('park/'+KEY,{page:KEY,spots:o})}
@@ -186,7 +186,7 @@ function render(){
   var v=$('#view');
   if(!S.cfgLoaded||!S.logsLoaded){v.innerHTML='<div class="empty"><h3>Parkeren laden…</h3><p>De plekken en verhuringen worden opgehaald.</p></div>';return}
   var act=document.activeElement,keep=act&&(act.id==='naam'||act.id==='zoek'||act.id==='lzoek')?{id:act.id,v:act.value,a:act.selectionStart}:null;
-  if(S.view==='kalender')renderCal(is);else if(S.view==='controle')renderCheck(is);else if(S.view==='werkwijze')renderSop();else if(S.view==='logboek')renderLog();else renderSpots();
+  if(S.view==='kalender')renderCal(is);else if(S.view==='controle')renderCheck(is);else if(S.view==='werkwijze')renderSop();else if(S.view==='actielog')renderLog();else renderSpots();
   if(keep){var f=$('#'+keep.id);if(f){f.value=keep.v;f.focus();try{f.setSelectionRange(keep.a,keep.a)}catch(e){}}}
 }
 function bookingSub(b,day){
@@ -543,7 +543,7 @@ function renderSop(){
   $('#view').innerHTML=h+'</section>';
 }
 
-/* --- logboek (alleen management): wat er wanneer is toegevoegd, gewijzigd of verwijderd, en door wie.
+/* --- actie log (alleen management; in de code 'log'): wat er wanneer is toegevoegd, gewijzigd of verwijderd, en door wie.
        De database houdt het zelf bij in parklog/log_<plek>_<JJJJ-MM> (zie supabase/schema.sql); een afdeling
        kan het niet lezen en niet wijzigen. --- */
 var LF={spot:'Plek',name:'Naam',room:'Kamer',from:'Aankomst',to:'Vertrek',t1:'Aankomst vanaf',t2:'Vertrek uiterlijk',plate:'Kenteken',dep:'Borg',note:'Opmerking',nr:'Nummer',garage:'Garage',hold:'Vast voor',kind:'Soort'};
@@ -603,9 +603,9 @@ function logText(x){
 function renderLog(){
   var mo=S.logMonth||today().slice(0,7),all=logEntries(mo),q=S.lq.trim().toLowerCase(),cur=mo===today().slice(0,7);
   var rows=all.map(function(e){var t=logText(e.x);t.at=new Date(e.x.t);return t}).filter(function(t){return !q||(t.what+' '+t.subject+' '+t.d.join(' ')+' '+t.who+' '+t.via).toLowerCase().indexOf(q)>=0});
-  var h='<section class="stack"><div><h2>Logboek</h2><span class="muted">Alleen zichtbaar voor management · het systeem houdt het zelf bij; een afdeling kan het niet inzien of aanpassen</span></div>'
+  var h='<section class="stack"><div><h2>Actie log</h2><span class="muted">Alleen zichtbaar voor management · het systeem houdt het zelf bij; een afdeling kan het niet inzien of aanpassen</span></div>'
     +'<div class="daybar"><button class="iconbtn" id="lprev" aria-label="Vorige maand">‹</button><div class="dy"><b>'+esc(cap(monthLabel(mo)))+'</b><span class="muted">'+rows.length+(q?' van '+all.length:'')+' '+(rows.length===1?'regel':'regels')+'</span></div><button class="iconbtn" id="lnext" aria-label="Volgende maand"'+(cur?' disabled':'')+'>›</button></div>'
-    +'<div class="field"><label for="lzoek" class="vh">Zoek in het logboek</label><input class="input" id="lzoek" type="search" autocomplete="off" placeholder="Zoek op gast, plek, medewerker of actie" value="'+esc(S.lq)+'"></div>';
+    +'<div class="field"><label for="lzoek" class="vh">Zoek in de actie log</label><input class="input" id="lzoek" type="search" autocomplete="off" placeholder="Zoek op gast, plek, medewerker of actie" value="'+esc(S.lq)+'"></div>';
   if(!rows.length)h+='<div class="card empty"><h3>'+(all.length?'Niets gevonden':'Nog niets vastgelegd in '+esc(monthLabel(mo)))+'</h3><p>'+(all.length?'Geen regels voor "'+esc(S.lq.trim())+'".':'Zodra iemand een reservering, blokkade, plek of sleutelcontrole toevoegt, wijzigt of verwijdert, staat het hier.')+'</p></div>';
   else{
     var day='';
@@ -622,7 +622,7 @@ function renderLog(){
 }
 
 /* ---------- bediening ---------- */
-var VIEWS=['kalender','controle','plekken','werkwijze'].concat(MGMT?['logboek']:[]);
+var VIEWS=['kalender','controle','plekken','werkwijze'].concat(MGMT?['actielog']:[]);
 function setView(v){if(VIEWS.indexOf(v)<0)v='kalender';S.view=v;render();window.scrollTo(0,0)}
 function setDay(day,scroll){S.day=day;S.month=day.slice(0,7);render();if(scroll){var d=$('#dag');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})}}
 document.addEventListener('click',function(ev){
@@ -699,7 +699,7 @@ window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(
 var lastDay=null;
 setInterval(function(){
   var td=today();if(lastDay&&lastDay!==td&&S.day===lastDay){S.day=td;S.month=td.slice(0,7)}lastDay=td;
-  if(S.view!=='werkwijze'&&S.view!=='logboek'&&!modalOpen()&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))render();
+  if(S.view!=='werkwijze'&&S.view!=='actielog'&&!modalOpen()&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))render();
 },60000);
 
 /* ---------- start ---------- */
