@@ -2,7 +2,7 @@
    Gegevens (zie backend.js):
      check/<plek>                    lijsten: {lists:{<lid>:{name,desc,freq:'dag'|'week'|'maand',start,end,ord,since,gone,
                                        tasks:{<tid>:{type:'check'|'getal'|'tekst'|'kop',text,info,time,days:[1..7],req,ord,since,gone}}}}}
-     checklog/<plek>_<JJJJ-MM>       dagelijkse lijsten:  {days:{<DD>:{<lid>:{t:{<tid>:{v,at,by}}}}}}
+     checklog/<plek>_<JJJJ-MM>       dagelijkse lijsten:  {days:{<DD>:{<lid>:{t:{<tid>:{v,at,by,fat,fby}}}}}}   fat/fby = eerste keer afgerond, blijft altijd staan
      checklog/<plek>_<JJJJ>-w        wekelijkse lijsten:  {weeks:{<Www>:{<lid>:{t:{...}}}}}
      checklog/<plek>_<JJJJ>-m        maandelijkse lijsten:{months:{<MM>:{<lid>:{t:{...}}}}}
      check/<plek>.rem                doorlopende taken (pop-up elke 30 minuten, zie doorlopend.js); uitkomst in checklog/<plek>_rt-<JJJJ-MM>
@@ -176,7 +176,7 @@ function render(){
   if(S.view==='vandaag'){
     var ls_=dayLists();
     if(!S.openInit&&ls_.length){S.openInit=true;var first=pickOpen(ls_);if(first)S.open[first]=true}
-    var sg='v|'+S.day+'|'+S.follow+'|'+JSON.stringify(ls_.map(function(l){var k=keyOf(l);return [l.id,l.name,l.start,l.end,k,!!S.open[l.id],S.open[l.id]?tasksFor(l,k).map(function(t){return [t.id,t.type,t.text,t.info,t.time]}):0]}));
+    var sg='v|'+S.day+'|'+S.follow+'|'+JSON.stringify(ls_.map(function(l){var k=keyOf(l);return [l.id,l.name,l.start,l.end,k,!!S.open[l.id],S.open[l.id]?(function(e){return tasksFor(l,k).map(function(t){return [t.id,t.type,t.text,t.info,t.time,filled(t,e[t.id])?1:0]})})(entry(l,k)):0]}));
     if(sg===S.sig&&$('#lists')){patchDay();return}
     S.sig=sg;renderDay();
   }else{
@@ -204,6 +204,12 @@ function periodText(l,key){
 }
 function renderDay(){
   var day=S.day,isToday=day===today(),ls_=dayLists();
+  var ae=document.activeElement,keep=null;
+  if(ae&&/^(INPUT|TEXTAREA)$/.test(ae.tagName)){
+    var kli=ae.closest('.ctask'),ksec=ae.closest('.clist');
+    if(kli&&ksec)keep={lid:ksec.getAttribute('data-lid'),tid:kli.getAttribute('data-tid'),v:ae.value,a:ae.selectionStart};
+    else if(ae.id==='naam')keep={naam:true,v:ae.value,a:ae.selectionStart};
+  }
   var h='<section class="stack">'
     +'<div class="daybar"><button class="iconbtn" id="prev" aria-label="Vorige dag">‹</button>'
     +'<div class="dy"><b>'+(isToday?'Vandaag · ':'')+esc(dayLabel(day))+'</b><span class="muted" id="prog"></span></div>'
@@ -222,16 +228,19 @@ function renderDay(){
         +'<span class="chev" aria-hidden="true">›</span><span class="ctitle"><b>'+esc(l.name)+'</b><span class="csub"></span></span><span class="pill cpill"></span></button>';
       if(open){
         h+='<div class="cbody" id="b-'+esc(l.id)+'">'+(l.desc?'<p class="muted cdesc">'+esc(l.desc)+'</p>':'')+'<ul class="ctasks">';
-        var ts=tasksFor(l,key),buf='',pendingKop='';
+        /* wat af is schuift naar beneden, onder het kopje Afgerond; daar kun je het ook weer terugzetten */
+        var ts=tasksFor(l,key),e0=entry(l,key),top='',done='',nDone=0,buf,pendingKop='';
         ts.forEach(function(t){
           if(t.type==='kop'){pendingKop='<li class="ckop">'+esc(t.text)+'</li>';return}
-          buf+=pendingKop;pendingKop='';
+          var isDone=filled(t,e0[t.id]);buf='';
           var head=(t.time?'<span class="ctime">'+esc(t.time)+'</span>':'')+'<span class="ctext">'+esc(t.text)+(t.req&&t.type!=='check'?' <span class="creq">verplicht</span>':'')+'</span>'+(t.info?'<span class="cinfo">'+esc(t.info)+'</span>':'');
           if(t.type==='check')buf+='<li class="ctask" data-tid="'+esc(t.id)+'" data-type="check"><button type="button" class="cbox" role="checkbox" aria-checked="false" aria-label="'+esc(t.text)+'"><span aria-hidden="true">✓</span></button><div class="cmain">'+head+'<span class="cwho"></span></div></li>';
           else if(t.type==='getal')buf+='<li class="ctask cin" data-tid="'+esc(t.id)+'" data-type="getal"><div class="cmain">'+head+'<span class="cwho"></span></div><input class="cnum" inputmode="decimal" autocomplete="off" aria-label="'+esc(t.text)+'"></li>';
           else buf+='<li class="ctask cin wide" data-tid="'+esc(t.id)+'" data-type="tekst"><div class="cmain">'+head+'<span class="cwho"></span></div><textarea class="input ctxt" rows="2" aria-label="'+esc(t.text)+'"></textarea></li>';
+          if(isDone){done+=buf;nDone++}else{top+=pendingKop+buf;pendingKop=''}
         });
-        h+=(buf||'<li class="ckop">Geen taken op deze dag.</li>')+'</ul></div>';
+        h+=(top||(nDone?'<li class="ckop cnone">Alles in deze lijst is afgerond.</li>':'<li class="ckop">Geen taken op deze dag.</li>'))
+          +(nDone?'<li class="ckop cdone-h">Afgerond · '+nDone+'<small>Tik op een taak om hem terug te zetten</small></li>'+done:'')+'</ul></div>';
       }
       h+='</section>';
     });
@@ -240,6 +249,10 @@ function renderDay(){
   h+='</section>';
   $('#view').innerHTML=h;
   patchDay();
+  if(keep){
+    var kf=keep.naam?$('#naam'):$all('#lists .clist').filter(function(x){return x.getAttribute('data-lid')===keep.lid}).map(function(x){return $all('.ctask',x).filter(function(y){return y.getAttribute('data-tid')===keep.tid})[0]}).map(function(y){return y&&$('.cnum,.ctxt',y)})[0];
+    if(kf){kf.value=keep.v;kf.focus();try{kf.setSelectionRange(keep.a,keep.a)}catch(e){}}
+  }
 }
 /* doorlopende taken (doorlopend.js): elke 30 minuten een pop-up; hier alleen de stand van de dag */
 function remCard(day){
@@ -267,10 +280,25 @@ function remCard(day){
     +'<div class="rtstrip" role="img" aria-label="'+done+' van '+total+' blokken nagelopen">'+strip+'</div>'
     +'<span class="muted" style="font-size:13px">'+done+' van '+total+' blokken nagelopen'+(isToday?' tot nu toe':'')+' · groen = nagelopen, geel = deels, rood = niet nagelopen</span></div>';
 }
-function whoText(e,key,l){
-  if(!e||!e.at)return (e&&e.by)||'';
-  var d=new Date(e.at),t=p2(d.getHours())+':'+p2(d.getMinutes());
-  return (e.by?e.by+' · ':'')+(l.freq==='dag'&&ymd(d)===key?t:d.getDate()+' '+MND[d.getMonth()]+' '+t);
+/* Het eerste tijdstip waarop een taak is afgerond blijft altijd bewaard (fat/fby), ook als hij later wordt
+   teruggezet of opnieuw wordt afgevinkt. Afgetekend voor deze regel bestond: dan is at/by het eerste tijdstip. */
+function stampTxt(at,by,key,l){
+  if(!at)return by||'';
+  var d=new Date(at),t=p2(d.getHours())+':'+p2(d.getMinutes());
+  return (by?by+' · ':'')+(l.freq==='dag'&&ymd(d)===key?t:d.getDate()+' '+MND[d.getMonth()]+' '+t);
+}
+function whoText(x,key,l,f,type){
+  x=x||{};
+  var chk=type==='check',first=x.fat?stampTxt(x.fat,x.fby,key,l):(f?stampTxt(x.at,x.by,key,l):'');
+  if(!first)return '';
+  if(f)return x.fat&&x.at&&x.fat!==x.at?(chk?'Eerst afgevinkt: ':'Eerst ingevuld: ')+first+' · '+(chk?'opnieuw afgevinkt: ':'gewijzigd: ')+stampTxt(x.at,x.by,key,l):first;
+  return (chk?'Eerder afgevinkt: ':'Eerder ingevuld: ')+first+' · '+(chk?'teruggezet: ':'leeggemaakt: ')+stampTxt(x.at,x.by,key,l);
+}
+function firstStamp(type,cur,f,newFilled){
+  if(cur.fat)return f;
+  if(filled({type:type},cur)){f.fat=cur.at||f.at;f.fby=cur.by||''}
+  else if(newFilled){f.fat=f.at;f.fby=f.by}
+  return f;
 }
 function patchDay(){
   var rw=$('#rtwrap');if(rw){var rc=remCard(S.day);rw.innerHTML=rc;rw.hidden=!rc}
@@ -290,7 +318,7 @@ function patchDay(){
       li.classList.toggle('on',f);
       if(t.type==='check')$('.cbox',li).setAttribute('aria-checked',f?'true':'false');
       else{var inp=$('.cnum,.ctxt',li);if(document.activeElement!==inp)inp.value=f?(t.type==='getal'?nl(x.v):x.v):''}
-      $('.cwho',li).textContent=f?whoText(x,key,l):'';
+      $('.cwho',li).textContent=whoText(x,key,l,f,t.type);li.classList.toggle('was',!f&&!!x.fat);
     });
   });
   var pr=$('#prog');if(pr)pr.textContent=all?ok+' van '+all+' lijsten klaar':'';
@@ -309,7 +337,7 @@ function toggleTask(el){
   var c=ctx(el);if(!c)return;
   var nm=needName();if(!nm)return;
   var cur=entry(c.l,c.key)[c.tid]||{};
-  saveTask(c.l,c.key,c.tid,{v:cur.v===true?false:true,at:new Date().toISOString(),by:nm});
+  saveTask(c.l,c.key,c.tid,firstStamp('check',cur,{v:cur.v===true?false:true,at:new Date().toISOString(),by:nm},cur.v!==true));
 }
 function commitInput(el){
   var c=ctx(el);if(!c)return;
@@ -319,7 +347,7 @@ function commitInput(el){
   }else v=raw===''?null:raw.slice(0,2000);
   if((cur.v==null?null:cur.v)===v)return;
   var nm=needName();if(!nm)return;
-  saveTask(c.l,c.key,c.tid,{v:v,at:new Date().toISOString(),by:nm});
+  saveTask(c.l,c.key,c.tid,firstStamp(c.type,cur,{v:v,at:new Date().toISOString(),by:nm},v!==null));
 }
 
 /* --- overzicht per maand --- */
@@ -407,14 +435,14 @@ function renderMonth(){
   if(gw&&tc)gw.scrollLeft=Math.max(0,tc.offsetLeft-gw.clientWidth+tc.offsetWidth+8);
 }
 function buildCsv(mo){
-  var D=monthData(mo),Lr=[['Periode','Locatie','Plek','Lijst','Tijd','Taak','Soort','Gedaan of waarde','Door','Tijdstip']];
+  var D=monthData(mo),Lr=[['Periode','Locatie','Plek','Lijst','Tijd','Taak','Soort','Gedaan of waarde','Door','Tijdstip','Eerst afgerond door','Eerst afgerond op']];
   function q(v){v=String(v==null?'':v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
   function rowsFor(l,key){
     var e=entry(l,key);
     tasksFor(l,key).forEach(function(t){
       if(t.type==='kop')return;
-      var x=e[t.id]||{},f=filled(t,x),at=x.at&&f?new Date(x.at):null;
-      Lr.push([key,P.loc,P.area,l.name,t.time,t.text,TYPE[t.type],t.type==='check'?(f?'ja':'nee'):(f?(t.type==='getal'?nl(x.v):x.v):''),f?(x.by||''):'',at?ymd(at)+' '+p2(at.getHours())+':'+p2(at.getMinutes()):'']);
+      var x=e[t.id]||{},f=filled(t,x),at=x.at&&f?new Date(x.at):null,fa=x.fat||(f?x.at:''),fd=fa?new Date(fa):null;
+      Lr.push([key,P.loc,P.area,l.name,t.time,t.text,TYPE[t.type],t.type==='check'?(f?'ja':'nee'):(f?(t.type==='getal'?nl(x.v):x.v):''),f?(x.by||''):'',at?ymd(at)+' '+p2(at.getHours())+':'+p2(at.getMinutes()):'',fa?(x.fat?(x.fby||''):(x.by||'')):'',fd?ymd(fd)+' '+p2(fd.getHours())+':'+p2(fd.getMinutes()):'']);
     });
   }
   D.rows.forEach(function(r){r.cells.forEach(function(c){if(c.ex||c.any)rowsFor(r.l,c.day)})});
