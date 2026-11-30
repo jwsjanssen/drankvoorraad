@@ -361,8 +361,11 @@ table.soptab{width:100%;border-collapse:collapse;font-size:14px}
 .rtstrip i.miss{background:var(--bad);border-color:var(--bad)}
 .rtstrip i.now{border:2px solid var(--ink);background:var(--surface)}
 /* --- checklijsten: afgeronde taken staan onderaan, onder het kopje Afgerond --- */
-.ckop.cdone-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:6px;padding-top:12px;border-top:3px solid var(--good);background:var(--good-bg);color:var(--good)}
-.ckop.cdone-h small{font-size:11.5px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--muted)}
+.ckop.cdone-h{margin-top:6px;padding:0;border-top:3px solid var(--good);background:var(--good-bg)}
+.cdone-t{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:8px 12px;border:0;background:transparent;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--good);text-align:left;cursor:pointer}
+.cdone-t .chev{display:inline-block;font-size:16px;line-height:1;transition:transform .15s}
+.cdone-t[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.cdone-t small{margin-left:auto;font-size:11.5px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--muted)}
 .ckop.cnone{color:var(--good)}
 .ctask.was .cwho{color:var(--warn)}
 

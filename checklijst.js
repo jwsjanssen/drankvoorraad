@@ -41,7 +41,7 @@ var SEED={
   ]
 };
 
-var S={db:null,dl:null,view:'vandaag',day:null,follow:true,month:null,cfg:null,cfgLoaded:false,logs:{},logsLoaded:false,sig:'',open:{},openInit:false,seeding:false};
+var S={db:null,dl:null,view:'vandaag',day:null,follow:true,month:null,cfg:null,cfgLoaded:false,logs:{},logsLoaded:false,sig:'',open:{},doneOpen:{},openInit:false,seeding:false};
 var chain={},toastT;
 
 /* ---------- hulpjes ---------- */
@@ -176,7 +176,7 @@ function render(){
   if(S.view==='vandaag'){
     var ls_=dayLists();
     if(!S.openInit&&ls_.length){S.openInit=true;var first=pickOpen(ls_);if(first)S.open[first]=true}
-    var sg='v|'+S.day+'|'+S.follow+'|'+JSON.stringify(ls_.map(function(l){var k=keyOf(l);return [l.id,l.name,l.start,l.end,k,!!S.open[l.id],S.open[l.id]?(function(e){return tasksFor(l,k).map(function(t){return [t.id,t.type,t.text,t.info,t.time,filled(t,e[t.id])?1:0]})})(entry(l,k)):0]}));
+    var sg='v|'+S.day+'|'+S.follow+'|'+JSON.stringify(ls_.map(function(l){var k=keyOf(l);return [l.id,l.name,l.start,l.end,k,!!S.open[l.id],!!S.doneOpen[l.id],S.open[l.id]?(function(e){return tasksFor(l,k).map(function(t){return [t.id,t.type,t.text,t.info,t.time,filled(t,e[t.id])?1:0]})})(entry(l,k)):0]}));
     if(sg===S.sig&&$('#lists')){patchDay();return}
     S.sig=sg;renderDay();
   }else{
@@ -228,7 +228,7 @@ function renderDay(){
         +'<span class="chev" aria-hidden="true">›</span><span class="ctitle"><b>'+esc(l.name)+'</b><span class="csub"></span></span><span class="pill cpill"></span></button>';
       if(open){
         h+='<div class="cbody" id="b-'+esc(l.id)+'">'+(l.desc?'<p class="muted cdesc">'+esc(l.desc)+'</p>':'')+'<ul class="ctasks">';
-        /* wat af is schuift naar beneden, onder het kopje Afgerond; daar kun je het ook weer terugzetten */
+        /* wat af is schuift naar beneden, onder het kopje Afgerond (standaard ingeklapt); daar kun je het ook weer terugzetten */
         var ts=tasksFor(l,key),e0=entry(l,key),top='',done='',nDone=0,buf,pendingKop='';
         ts.forEach(function(t){
           if(t.type==='kop'){pendingKop='<li class="ckop">'+esc(t.text)+'</li>';return}
@@ -240,7 +240,7 @@ function renderDay(){
           if(isDone){done+=buf;nDone++}else{top+=pendingKop+buf;pendingKop=''}
         });
         h+=(top||(nDone?'<li class="ckop cnone">Alles in deze lijst is afgerond.</li>':'<li class="ckop">Geen taken op deze dag.</li>'))
-          +(nDone?'<li class="ckop cdone-h">Afgerond · '+nDone+'<small>Tik op een taak om hem terug te zetten</small></li>'+done:'')+'</ul></div>';
+          +(nDone?'<li class="ckop cdone-h"><button type="button" class="cdone-t" data-done="'+esc(l.id)+'" aria-expanded="'+(!!S.doneOpen[l.id])+'"><span class="chev" aria-hidden="true">›</span><span>Afgerond · '+nDone+'</span><small>'+(S.doneOpen[l.id]?'Tik op een taak om hem terug te zetten':'Tik om te tonen')+'</small></button></li>'+(S.doneOpen[l.id]?done:''):'')+'</ul></div>';
       }
       h+='</section>';
     });
@@ -572,6 +572,7 @@ document.addEventListener('click',function(ev){
   if(task&&!ev.target.closest('a')){toggleTask(task);return}
   el=ev.target.closest('button');if(!el)return;
   if(el.hasAttribute('data-close')){closeModal();return}
+  if(el.hasAttribute('data-done')){var dl=el.getAttribute('data-done');S.doneOpen[dl]=!S.doneOpen[dl];render();return}
   if(el.classList.contains('chead')){var lid=el.closest('.clist').getAttribute('data-lid');S.open[lid]=!S.open[lid];render();return}
   if(el.id==='prev'){setDay(addDays(S.day,-1));return}
   if(el.id==='next'){setDay(addDays(S.day,1));return}
