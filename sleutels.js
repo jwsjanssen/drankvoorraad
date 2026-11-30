@@ -1,7 +1,8 @@
-/* Sleutelcontrole van de garage. Tussen 22:00 en 23:00 vraagt de site of alle parkeersleutels aanwezig zijn;
-   bij "nee" volgt direct de vraag welke sleutel mist. Eén keer per dag, op elke pagina van de receptie
-   (start, checklijsten, parkeren); management ziet de vraag alleen op de parkeerpagina.
-   Gegevens: parklog/<plek>_sl-<JJJJ>  {page, k:{<JJJJ-MM-DD>:{ok:true|false, missing:[<plek-id>], note, at, by, was}}}
+/* Sleutelcontrole van de garage, per dienst: tussen 06:00 en 07:00, 14:00 en 15:00 en 22:00 en 23:00 vraagt
+   de site of alle parkeersleutels aanwezig zijn; bij "nee" volgt direct de vraag welke sleutel mist.
+   Op elke pagina van de receptie (start, checklijsten, parkeren); management ziet de vraag alleen op de parkeerpagina.
+   Gegevens: parklog/<plek>_sl-<JJJJ>  {page, k:{<JJJJ-MM-DDTHH>:{ok:true|false, missing:[<plek-id>], note, at, by, was}}}
+   De tijdvakken staan in plekken.js (window.DV_SLEUTELTIJD).
    De uitkomst staat in Parkeren > Controle. Testen buiten het tijdvak: zet ?sleutels=1 achter het adres. */
 (function(){
 'use strict';
@@ -10,16 +11,21 @@ if(!SES||!window.claude||!window.claude.use)return;
 var pageKey=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'',parks=PLEKKEN.filter(function(p){return p.park});
 var KEY=SES.mgmt?(MODULE==='park'?(pageKey||(parks.length===1?parks[0].key:'')):''):SES.plek;
 if(!parks.some(function(p){return p.key===KEY}))return;
-var FROM=22*60,TO=23*60,SNOOZE=10*60000,FORCE=/[?&]sleutels=1\b/.test(location.search);
-var S={db:null,cfg:null,logs:{},ready:false,el:null,step:1,snooze:0};
+var TIJD=window.DV_SLEUTELTIJD,SNOOZE=10*60000,FORCE=/[?&]sleutels=1\b/.test(location.search);
+if(!TIJD)return;
+var S={db:null,cfg:null,logs:{},ready:false,el:null,step:1,snooze:0,slot:null};
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function p2(n){return (n<10?'0':'')+n}
-function today(){var d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
-function nowMin(){var d=new Date();return d.getHours()*60+d.getMinutes()}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem('dv.'+k);localStorage.setItem('dv.'+k,v)}catch(e){return null}}
-function docId(day){return KEY+'_sl-'+day.slice(0,4)}
-function record(day){var d=S.logs[docId(day)];return (d&&d.k&&d.k[day])||null}
+function docId(slot){return KEY+'_sl-'+slot.day.slice(0,4)}
+function record(slot){return TIJD.all(S.logs,KEY)[slot.key]||null}
+/* niet midden in het typen of over een ander venster heen: dan komt de vraag bij de volgende controle */
+function busy(){
+  if(document.querySelector('.kc'))return true;
+  var m=document.getElementById('modal');if(m&&!m.hidden)return true;
+  var a=document.activeElement;return !!a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.id!=='naam';
+}
 function spots(){
   var o=(S.cfg&&S.cfg.spots)||{};
   return Object.keys(o).map(function(id){var s=o[id]||{};return {id:id,nr:String(s.nr||'?'),garage:s.garage||'',hold:s.hold||'',ord:typeof s.ord==='number'?s.ord:999,gone:s.gone}})
@@ -38,15 +44,15 @@ function label(s){return s.nr+(s.garage?' '+s.garage:'')}
 function due(){
   if(!S.ready||S.el)return false;
   if(Date.now()<S.snooze)return false;
-  var n=nowMin();
-  return (FORCE||(n>=FROM&&n<TO))&&!record(today());
+  var slot=TIJD.slot(new Date());
+  return (FORCE||slot.open)&&!record(slot)&&!busy();
 }
 function close(){if(S.el){S.el.remove();S.el=null}}
 function draw(){
   var ss=spots(),out=keysOut(),bij=ss.filter(function(s){return out[s.id]}),hier=ss.filter(function(s){return !out[s.id]&&!s.hold}),vast=ss.filter(function(s){return !out[s.id]&&s.hold});
   var nm=(ls('naam')||'').trim(),h;
   if(S.step===1){
-    h='<h2 id="kc-h">Sleutelcontrole garage</h2><p class="kc-q">Zijn alle sleutels van de garage aanwezig?</p>'
+    h='<h2 id="kc-h">Sleutelcontrole garage · '+esc(S.slot.label)+'</h2><p class="kc-q">Zijn alle sleutels van de garage aanwezig?</p>'
       +'<div class="note kc-list"><div><b>'+hier.length+' aan de receptie:</b> '+(hier.length?esc(hier.map(label).join(' · ')):'geen')+'</div>'
       +(bij.length?'<div><b>'+bij.length+' bij een gast:</b> '+bij.map(function(s){var b=out[s.id];return esc(label(s)+' ('+(b.name||'gast')+(b.room?', kamer '+b.room:'')+')')}).join(' · ')+'</div>':'')
       +(vast.length?'<div><b>Vaste plek:</b> '+vast.map(function(s){return esc(label(s)+' ('+s.hold+')')}).join(' · ')+'</div>':'')+'</div>'
@@ -67,7 +73,7 @@ function draw(){
 }
 function open(){
   if(!S.ready||S.el)return;
-  S.step=1;
+  S.step=1;S.slot=TIJD.slot(new Date());
   S.el=document.createElement('div');S.el.className='kc';S.el.setAttribute('role','dialog');S.el.setAttribute('aria-modal','true');S.el.setAttribute('aria-labelledby','kc-h');
   S.el.innerHTML='<div class="kc-card"></div>';
   document.body.appendChild(S.el);
@@ -84,9 +90,9 @@ function name(){
   return nm;
 }
 function save(rec,btn){
-  var day=today(),old=record(day),path='parklog/'+docId(day),k={};
+  var slot=S.slot,old=record(slot),path='parklog/'+docId(slot),k={};
   if(old&&old.ok===false&&!old.was)rec.was={missing:old.missing||[],note:old.note||'',at:old.at||'',by:old.by||''};
-  k[day]=rec;
+  k[slot.key]=rec;
   var patch={page:KEY,k:k},lab=btn.textContent;btn.disabled=true;btn.textContent='Opslaan…';
   S.db.doc(path).get().then(function(s){return s.exists?S.db.doc(path).update(patch):S.db.doc(path).set(patch)}).then(function(){
     close();
@@ -119,9 +125,9 @@ window.claude.use('db').then(function(db){
     var o={};qs.docs.forEach(function(d){if(d.id.indexOf(KEY+'_')===0)o[d.id]=d.data()});
     S.logs=o;if(!b){b=true;ready()}
     /* een collega heeft de controle intussen gedaan: de vraag hoeft niet meer open te staan */
-    if(S.el&&S.step===1&&record(today())&&!FORCE)close();
+    if(S.el&&S.step===1&&S.slot&&record(S.slot)&&!FORCE)close();
   });
-  setInterval(tick,30000);
+  setInterval(tick,20000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
 });
 })();

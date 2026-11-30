@@ -77,6 +77,14 @@ function checkState(K){
   }).filter(Boolean);
 }
 
+/* ---------- doorlopende taken (zie doorlopend.js; rekenregels in plekken.js) ---------- */
+function remState(K){
+  var T=window.DV_DOORLOPEND,cfg=D.check[K];
+  if(!T||!T.all(cfg).length)return null;
+  var slot=T.slot(new Date()),r=T.record(D.checklog,K,slot),day=T.day(D.checklog,K,slot.day),done=Object.keys(day).sort(),last=done[done.length-1];
+  return {slot:slot,done:!!r,n:done.length,last:last?last.slice(0,2)+':'+last.slice(2)+(day[last].by?' door '+day[last].by:''):''};
+}
+
 /* ---------- parkeren (zie parkeren.js) ---------- */
 function parkState(K){
   var td=today(),cfg=D.park[K]||{},spots=cfg.spots||{},o={bad:0,act:0,out:0,mews:0,sold:0,total:0,key:null,keyMiss:null};
@@ -100,15 +108,14 @@ function parkState(K){
     });
   });
   o.sold=Object.keys(sold).length;
-  /* sleutelcontrole: de laatste uitkomst, en of die van vanavond al gedaan is */
-  var last=null;
-  Object.keys(D.parklog).forEach(function(id){
-    if(id.indexOf(K+'_sl-')!==0)return;
-    var k=(D.parklog[id]||{}).k||{};Object.keys(k).forEach(function(d){if(isDate(d)&&(!last||d>last.day))last={day:d,r:k[d]}});
-  });
-  if(last&&last.r&&last.r.ok===false){o.keyMiss=last;o.bad++}
-  var h=new Date().getHours();
-  if(h>=22&&!(last&&last.day===td))o.key=h>=23?'gemist':'nu';
+  /* sleutelcontrole per dienst (tijdvakken in plekken.js): de laatste uitkomst, en of de controle van nu gedaan is */
+  var TIJD=window.DV_SLEUTELTIJD;
+  if(TIJD){
+    var all=TIJD.all(D.parklog,K),keys=Object.keys(all).sort(),lastKey=keys[keys.length-1],cur=TIJD.slot(new Date());
+    if(lastKey&&all[lastKey].ok===false){o.keyMiss={day:lastKey.slice(0,10),label:lastKey.slice(11)+':00',r:all[lastKey]};o.bad++}
+    if(!all[cur.key]){if(cur.open)o.key='nu';else if(keys.length&&keys[0]<cur.key)o.key='gemist'}
+    o.keyLabel=cur.label;
+  }
   return o;
 }
 
@@ -129,6 +136,7 @@ function tempState(K){
 function summary(p){
   var s={p:p,open:0,bad:0,check:checkState(p.key)};
   s.check.forEach(function(c){if(c.l.freq!=='dag')return;if(c.st==='laat'){s.open++;s.bad++}else if(c.st==='bezig'||c.st==='open')s.open++});
+  s.rem=remState(p.key);if(s.rem&&!s.rem.done)s.open++;
   if(p.park){
     var k=s.park=parkState(p.key);
     s.open+=k.bad+k.act+k.out+(k.key?1:0);s.bad+=k.bad+(k.key==='gemist'?1:0);
@@ -151,19 +159,22 @@ function tile(href,title,sub){return '<a class="tile" href="'+href+'"><span><b>'
 
 function checkCard(s){
   var p=s.p,cs=s.check,late=cs.filter(function(c){return c.st==='laat'}).length,todo=cs.filter(function(c){return c.l.freq==='dag'&&(c.st==='bezig'||c.st==='open')}).length;
-  var head=!cs.length?pill('','Geen lijsten'):late?pill('bad',n(late,'lijst','lijsten')+' te laat'):todo?pill('warn',n(todo,'lijst','lijsten')+' open'):pill('good','Bij');
-  return card('checklijst/?p='+p.key,'Checklijsten','',late?'bad':todo?'warn':'',head,cs.map(function(c){
+  var rm=s.rem&&!s.rem.done?1:0;
+  var head=!cs.length&&!s.rem?pill('','Geen lijsten'):late?pill('bad',n(late,'lijst','lijsten')+' te laat'):todo+rm?pill('warn',todo?n(todo,'lijst','lijsten')+' open':'Nu nalopen'):pill('good','Bij');
+  var L=cs.map(function(c){
     var st=c.st==='straks'&&c.l.start?['','Begint om '+c.l.start]:CST[c.st];
     return [esc(c.l.name)+(c.time?' <small>'+esc(c.time)+'</small>':''),pill(st[0],st[1]+(c.st==='klaar'||c.st==='straks'?'':' · '+c.p.done+' van '+c.p.total))];
-  }));
+  });
+  if(s.rem)L.unshift(['Doorlopende taken <small>elke 30 minuten</small>',s.rem.done?pill('good','Nagelopen om '+s.rem.slot.label):pill('warn','Blok '+s.rem.slot.label+' nu nalopen')]);
+  return card('checklijst/?p='+p.key,'Checklijsten','',late?'bad':todo+rm?'warn':'',head,L);
 }
 function parkCard(s){
   var p=s.p,k=s.park,L=[];
   if(k.bad)L.push(['Punten die te laat zijn of niet kloppen',pill('bad',n(k.bad,'punt','punten')+' · actie nodig')]);
-  if(k.keyMiss)L.push(['Sleutelcontrole van '+esc(dayLabel(k.keyMiss.day)),pill('bad','Sleutel mist')]);
+  if(k.keyMiss)L.push(['Sleutelcontrole van '+esc(dayLabel(k.keyMiss.day)+' '+k.keyMiss.label),pill('bad','Sleutel mist')]);
   if(k.act)L.push(['Aankomsten vandaag',pill('warn',k.act+' nog te activeren')]);
   if(k.out)L.push(['Vertrekken vandaag',pill('warn',k.out+' nog af te melden')]);
-  if(k.key)L.push(['Sleutelcontrole garage',pill(k.key==='gemist'?'bad':'warn',k.key==='gemist'?'Niet gedaan':'Nu doen')]);
+  if(k.key)L.push(['Sleutelcontrole garage <small>'+esc(k.keyLabel)+'</small>',pill(k.key==='gemist'?'bad':'warn',k.key==='gemist'?'Niet gedaan':'Nu doen')]);
   if(k.mews)L.push(['Reserveringen voor later',pill('',k.mews+' nog niet in Mews')]);
   var open=k.bad+k.act+k.out+(k.key?1:0),bad=k.bad+(k.key==='gemist'?1:0);
   if(!open)L.unshift(['Aankomsten, vertrekken, sleutels en borg',pill('good','Alles afgehandeld')]);
@@ -201,7 +212,8 @@ function renderAll(){
     var s=ready?summary(p):null,c='';
     if(p.park){var k=s&&s.park,ko=k?k.bad+k.act+k.out+(k.key?1:0):0,kb=k?k.bad+(k.key==='gemist'?1:0):0;c+=chip('parkeren/?p='+p.key,'Parkeren',!s?'':kb?'bad':ko?'warn':'good',!s?'':ko?ko+' open':'✓')}
     var late=s?s.check.filter(function(x){return x.st==='laat'}).length:0,todo=s?s.check.filter(function(x){return x.l.freq==='dag'&&(x.st==='bezig'||x.st==='open')}).length:0;
-    c+=chip('checklijst/?p='+p.key,'Checklijsten',!s||!s.check.length?'':late?'bad':todo?'warn':'good',!s||!s.check.length?'':late?late+' te laat':todo?todo+' open':'✓');
+    var rm=s&&s.rem&&!s.rem.done?1:0;
+    c+=chip('checklijst/?p='+p.key,'Checklijsten',!s||(!s.check.length&&!s.rem)?'':late?'bad':todo+rm?'warn':'good',!s||(!s.check.length&&!s.rem)?'':late?late+' te laat':todo+rm?(todo+rm)+' open':'✓');
     if(p.temp){var t=s&&s.temp;c+=chip(p.key+'/','Temperaturen',!t||!t.set?'':t.bad?'bad':t.done<t.total?'warn':'good',!t||!t.set?'':t.bad?t.bad+' te warm':t.done<t.total?t.done+'/'+t.total:'✓')}
     if(p.haccp)c+=chip('haccp/?p='+p.key,'HACCP','','');
     h+='<div class="menu-plek"><a class="ovname" href="?p='+p.key+'"><b>'+esc(p.area)+'</b>'+(s?(s.open?'<span class="pill '+(s.bad?'bad':'warn')+'">'+s.open+' open</span>':'<span class="pill good">Bij</span>'):'')+'</a><span class="menu-chips">'+c+'</span></div>';

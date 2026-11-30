@@ -5,6 +5,7 @@
      checklog/<plek>_<JJJJ-MM>       dagelijkse lijsten:  {days:{<DD>:{<lid>:{t:{<tid>:{v,at,by}}}}}}
      checklog/<plek>_<JJJJ>-w        wekelijkse lijsten:  {weeks:{<Www>:{<lid>:{t:{...}}}}}
      checklog/<plek>_<JJJJ>-m        maandelijkse lijsten:{months:{<MM>:{<lid>:{t:{...}}}}}
+     check/<plek>.rem                doorlopende taken (pop-up elke 30 minuten, zie doorlopend.js); uitkomst in checklog/<plek>_rt-<JJJJ-MM>
    Een verwijderde lijst of taak krijgt een einddatum (gone); wat eerder is afgetekend blijft zichtbaar. */
 (function(){
 'use strict';
@@ -212,6 +213,7 @@ function renderDay(){
     h+='<div class="card empty"><h3>'+(lists().length?'Geen lijsten op deze dag':'Nog geen checklijsten')+'</h3><p>'+(lists().length?'Op deze dag stonden er nog geen lijsten klaar.':'Maak de eerste lijst aan bij Lijsten.')+'</p></div>';
   }else{
     h+='<div class="card"><div class="field"><label for="naam">Je naam</label><input class="input" id="naam" autocomplete="name" placeholder="Je naam" value="'+esc(ls('naam')||'')+'"><small>Je naam komt bij alles wat je aftekent en wordt op dit apparaat onthouden.</small></div></div>';
+    var rc=remCard(day);h+='<div id="rtwrap"'+(rc?'':' hidden')+'>'+rc+'</div>';
     h+='<div id="lists" class="stack">';
     ls_.forEach(function(l){
       var key=keyOf(l),open=!!S.open[l.id];
@@ -239,12 +241,39 @@ function renderDay(){
   $('#view').innerHTML=h;
   patchDay();
 }
+/* doorlopende taken (doorlopend.js): elke 30 minuten een pop-up; hier alleen de stand van de dag */
+function remCard(day){
+  var T=window.DV_DOORLOPEND;
+  if(!T||!T.all(S.cfg).length)return '';
+  var logs={};Object.keys(S.logs).forEach(function(id){if(id.indexOf(KEY+'_rt-')===0)logs[id]=S.logs[id]});
+  var recs=T.day(logs,KEY,day),isToday=day===today(),now=T.slot(new Date()),strip='',done=0,total=0;
+  /* niet verder terug dan het eerste blok dat ooit is nagelopen */
+  var first=null;Object.keys(logs).sort().some(function(id){var r=logs[id].r||{},dd=Object.keys(r).sort()[0];if(!dd)return false;first=id.slice(-7)+'-'+dd+'T'+Object.keys(r[dd]).sort()[0];return true});
+  for(var m=0;m<1440;m+=30){
+    var hm=p2(Math.floor(m/60))+p2(m%60),key=day+'T'+hm;
+    if(isToday&&hm>now.hm)break;
+    if(!T.items(S.cfg,hm).length)continue;
+    var r=recs[hm],lab=hm.slice(0,2)+':'+hm.slice(2),cls,tip;
+    if(r){var v=r.v||{},ks=Object.keys(v),ok=ks.filter(function(k){return v[k]}).length;cls=ok===ks.length?'ok':'part';tip=lab+' · '+(r.by||'')+(ok===ks.length?'':' · '+ok+' van '+ks.length)}
+    else if(isToday&&hm===now.hm){cls='now';tip=lab+' · nu'}
+    else if(!first||key<first){cls='na';tip=lab}
+    else{cls='miss';tip=lab+' · niet nagelopen'}
+    if(cls!=='na'&&cls!=='now'){total++;if(r)done++}
+    strip+='<i class="'+cls+'" title="'+esc(tip)+'"></i>';
+  }
+  var cur=isToday?T.record(logs,KEY,now):null,ses=window.DV_SESSION;
+  return '<div class="card stack rtcard"><div class="spread"><div><b>Doorlopende taken</b><span class="muted" style="display:block;font-size:13px">Pop-up elke 30 minuten: '+esc((isToday?T.items(S.cfg,now.hm):T.all(S.cfg)).map(function(x){return x.text}).filter(function(x,i,a){return a.indexOf(x)===i}).join(' · '))+'</span></div>'
+    +(isToday?(cur?'<span class="pill good">Blok '+esc(now.label)+' nagelopen</span>':(ses&&!ses.mgmt?'<button type="button" class="btn primary" id="rt-now">Blok '+esc(now.label)+' nu nalopen</button>':'<span class="pill warn">Blok '+esc(now.label)+' nog open</span>')):'')+'</div>'
+    +'<div class="rtstrip" role="img" aria-label="'+done+' van '+total+' blokken nagelopen">'+strip+'</div>'
+    +'<span class="muted" style="font-size:13px">'+done+' van '+total+' blokken nagelopen'+(isToday?' tot nu toe':'')+' · groen = nagelopen, geel = deels, rood = niet nagelopen</span></div>';
+}
 function whoText(e,key,l){
   if(!e||!e.at)return (e&&e.by)||'';
   var d=new Date(e.at),t=p2(d.getHours())+':'+p2(d.getMinutes());
   return (e.by?e.by+' · ':'')+(l.freq==='dag'&&ymd(d)===key?t:d.getDate()+' '+MND[d.getMonth()]+' '+t);
 }
 function patchDay(){
+  var rw=$('#rtwrap');if(rw){var rc=remCard(S.day);rw.innerHTML=rc;rw.hidden=!rc}
   var ls_=dayLists(),byId={},all=0,ok=0;
   ls_.forEach(function(l){byId[l.id]=l});
   $all('#lists .clist').forEach(function(sec){
@@ -408,6 +437,9 @@ function renderManage(){
     });
     h+='</ul><p class="muted" style="font-size:13px">Tik op een lijst om de taken aan te passen. Wat al is afgetekend blijft bewaard, ook als je een taak of lijst later verwijdert.</p>';
   }
+  var T=window.DV_DOORLOPEND,rem=T?T.all(S.cfg):[];
+  if(rem.length)h+='<div class="stack"><div><h3>Doorlopende taken</h3><span class="muted" style="font-size:13px">Deze punten staan niet in een lijst: ze komen elke 30 minuten als pop-up.</span></div><ul class="rows">'
+    +rem.map(function(x){return '<li class="prow"><span class="pmain"><b>'+esc(x.text)+'</b><span class="muted" style="font-size:13px;display:block">'+esc((x.from&&x.to?x.from+'–'+x.to:'De hele dag')+(x.info?' · '+x.info:''))+'</span></span></li>'}).join('')+'</ul></div>';
   h+='</section>';
   $('#view').innerHTML=h;
 }
@@ -523,6 +555,7 @@ document.addEventListener('click',function(ev){
     var data=buildCsv(S.month),name='checklijsten-'+KEY+'-'+S.month+'.csv';
     (S.dl?S.dl.save({filename:name,data:data}):Promise.reject()).then(null,function(){toast('Downloaden lukt niet op dit apparaat.')});return;
   }
+  if(el.id==='rt-now'){if(window.DV_DOORLOPEND_OPEN)window.DV_DOORLOPEND_OPEN();return}
   if(el.id==='add'){openList(null);return}
   if(el.hasAttribute('data-edit')){openList(el.getAttribute('data-edit'));return}
   if(el.hasAttribute('data-move')){moveList(el.getAttribute('data-id'),+el.getAttribute('data-move'));return}

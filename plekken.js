@@ -23,3 +23,59 @@ window.DV_CATGROUPS=[
   {label:'Non-food',cats:['Disposables & verpakking','Schoonmaak & hygiëne','Servies, glas & keukengerei','Kantoor & kassa','Gastenkamer & amenities','Onderhoud & techniek','Inventaris & apparatuur','Decoratie & bloemen','Overig']}
 ];
 window.DV_CATS=[].concat.apply([],window.DV_CATGROUPS.map(function(g){return g.cats}));
+
+/* Tijdvakken, gedeeld door de pop-ups en de overzichten. */
+(function(){
+function p2(n){return (n<10?'0':'')+n}
+function ymd(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
+function mins(t){var a=/^(\d{1,2}):(\d{2})/.exec(t||'');return a?+a[1]*60+ +a[2]:null}
+/* Doorlopende taken (doorlopend.js): blokken van 30 minuten, de hele dag.
+   check/<plek>.rem.items en checklog/<plek>_rt-<JJJJ-MM> {r:{<DD>:{<HHMM>:{v,at,by}}}} */
+window.DV_DOORLOPEND={
+  slot:function(d){var m=d.getMinutes()<30?0:30,hm=p2(d.getHours())+p2(m),day=ymd(d);return {day:day,hm:hm,key:day+'T'+hm,label:p2(d.getHours())+':'+p2(m)}},
+  /* de punten die in dit blok gelden; een punt met from/to geldt alleen in dat deel van de dag */
+  items:function(cfg,hm){
+    var o=(cfg&&cfg.rem&&cfg.rem.items)||{},n=+hm.slice(0,2)*60+ +hm.slice(2);
+    return Object.keys(o).map(function(id){var x=o[id]||{};return {id:id,text:x.text||'',info:x.info||'',from:x.from||'',to:x.to||'',ord:typeof x.ord==='number'?x.ord:999,gone:x.gone}})
+      .filter(function(x){if(x.gone||!x.text)return false;var a=mins(x.from),b=mins(x.to);if(a===null||b===null)return true;return a<b?(n>=a&&n<b):(n>=a||n<b)})
+      .sort(function(a,b){return a.ord-b.ord});
+  },
+  all:function(cfg){
+    var o=(cfg&&cfg.rem&&cfg.rem.items)||{};
+    return Object.keys(o).map(function(id){var x=o[id]||{};return {id:id,text:x.text||'',info:x.info||'',from:x.from||'',to:x.to||'',ord:typeof x.ord==='number'?x.ord:999,gone:x.gone}})
+      .filter(function(x){return !x.gone&&x.text}).sort(function(a,b){return a.ord-b.ord});
+  },
+  docId:function(K,slot){return K+'_rt-'+slot.day.slice(0,7)},
+  record:function(logs,K,slot){var d=logs[K+'_rt-'+slot.day.slice(0,7)],dd=d&&d.r&&d.r[slot.day.slice(8)];return (dd&&dd[slot.hm])||null},
+  day:function(logs,K,day){var d=logs[K+'_rt-'+day.slice(0,7)];return (d&&d.r&&d.r[day.slice(8)])||{}}
+};
+/* Sleutelcontrole van de garage (sleutels.js): per dienst, in het uur voor de dienstwissel.
+   parklog/<plek>_sl-<JJJJ> {k:{<JJJJ-MM-DDTHH>:{ok,missing,note,at,by}}}, HH = het beginuur van de controle */
+function mk(day,h){return {day:day,h:h,key:day+'T'+p2(h),label:p2(h)+':00–'+p2(h+1)+':00'}}
+window.DV_SLEUTELTIJD={
+  uren:[6,14,22],
+  /* de laatste controle die begonnen is; open = het uur zelf loopt nog */
+  slot:function(d){
+    var h=d.getHours(),s=h>=22?22:h>=14?14:h>=6?6:null,day=ymd(d);
+    if(s===null){var y=new Date(d.getTime());y.setDate(y.getDate()-1);day=ymd(y);s=22}
+    var o=mk(day,s);o.open=h===s;return o;
+  },
+  prev:function(slot){
+    if(slot.h===22)return mk(slot.day,14);
+    if(slot.h===14)return mk(slot.day,6);
+    var a=slot.day.split('-'),y=new Date(+a[0],+a[1]-1,+a[2],12);y.setDate(y.getDate()-1);return mk(ymd(y),22);
+  },
+  /* alle uitkomsten van een plek: {<JJJJ-MM-DDTHH>: uitkomst}. Een uitkomst op de datum alleen is van voor
+     de indeling per dienst en telt als de avondcontrole. */
+  all:function(logs,K){
+    var o={};
+    Object.keys(logs||{}).forEach(function(id){
+      if(id.indexOf(K+'_sl-')!==0)return;
+      var k=(logs[id]||{}).k||{};
+      Object.keys(k).forEach(function(x){if(!k[x])return;if(/^\d{4}-\d{2}-\d{2}$/.test(x))o[x+'T22']=o[x+'T22']||k[x];else if(/^\d{4}-\d{2}-\d{2}T\d{2}$/.test(x))o[x]=k[x]});
+    });
+    return o;
+  }
+};
+})();
+

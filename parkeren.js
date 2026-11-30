@@ -4,7 +4,7 @@
      park/<plek>                   plekken: {spots:{<sid>:{nr,garage,hold,note,ord,gone}}}
      parklog/<plek>_<JJJJ-MM>      verhuringen en blokkades, in de maand van aankomst:
                                    {b:{<id>:{kind:'gast'|'blok',spot,name,room,from,to,t1,t2,plate,dep,keyOut,keyBack,depBack,mews,noshow,note,by,at,gone}}}
-     parklog/<plek>_sl-<JJJJ>      sleutelcontrole (sleutels.js): {k:{<JJJJ-MM-DD>:{ok,missing:[<plek-id>],note,at,by}}}
+     parklog/<plek>_sl-<JJJJ>      sleutelcontrole per dienst (sleutels.js): {k:{<JJJJ-MM-DDTHH>:{ok,missing:[<plek-id>],note,at,by}}}
      park/<plek>_werkwijze         de procedure voor de receptie: {nl:'<markdown>', en:'<markdown>', at:'<JJJJ-MM-DD>'}
      parklog/<plek>_kb-<JJJJ>      kamerborg: niet meer in gebruik (tabblad weggehaald op 2026-11-30); bestaande documenten blijven ongemoeid
    Twee stappen: eerst reserveren (plek, naam, datums), en pas bij aankomst activeren (kamer, kenteken, borg, sleutel uit = keyOut).
@@ -80,17 +80,18 @@ function bookings(){
   });
   return a.sort(function(x,y){return x.from<y.from?-1:x.from>y.from?1:0});
 }
-/* sleutelcontrole (sleutels.js): de uitkomst per dag staat in parklog/<plek>_sl-<JJJJ> */
-function keyRec(day){var d=S.logs[KEY+'_sl-'+day.slice(0,4)];return (d&&d.k&&d.k[day])||null}
-function keyDays(n){
-  var td=today(),a=[],first=null;
-  Object.keys(S.logs).forEach(function(id){if(id.indexOf(KEY+'_sl-')!==0)return;Object.keys((S.logs[id]||{}).k||{}).forEach(function(d){if(isDate(d)&&(!first||d<first))first=d})});
-  if(!first)return a;
-  for(var i=0;i<n;i++){var d=addDays(td,-i);if(d<first)break;a.push({day:d,r:keyRec(d)})}
+/* sleutelcontrole (sleutels.js): per dienst een uitkomst in parklog/<plek>_sl-<JJJJ>; tijdvakken in plekken.js */
+var TIJD=window.DV_SLEUTELTIJD;
+function keyAll(){return TIJD?TIJD.all(S.logs,KEY):{}}
+/* de laatste n controles, nieuwste eerst, niet verder terug dan de eerste die ooit gedaan is */
+function keySlots(n){
+  var all=keyAll(),first=Object.keys(all).sort()[0],a=[];
+  if(!TIJD||!first)return a;
+  for(var s=TIJD.slot(new Date()),i=0;i<n&&s.key>=first;i++,s=TIJD.prev(s))a.push({s:s,day:s.day,r:all[s.key]||null});
   return a;
 }
 /* de laatste controle die gedaan is meldt een missende sleutel */
-function keyMissing(){var k=keyDays(30).filter(function(x){return x.r})[0];return k&&k.r.ok===false?k:null}
+function keyMissing(){var k=keySlots(60).filter(function(x){return x.r})[0];return k&&k.r.ok===false?k:null}
 function keyNames(r){return (r.missing||[]).map(spotName).join(', ')||'onbekend'}
 function occupies(b,day){return !b.noshow&&b.from<=day&&day<b.to}
 function missing(b){
@@ -144,7 +145,7 @@ function issues(){
     }
   });
   var km=keyMissing();
-  if(km)a.push({k:km,day:km.day,sev:'bad',title:'Sleutelcontrole · '+dayLabel(km.day),text:'Sleutel mist: plek '+keyNames(km.r)+(km.r.note?' ('+km.r.note+')':'')+'. Doe de controle opnieuw zodra de sleutel terug is.'});
+  if(km)a.push({k:km,day:km.day,sev:'bad',title:'Sleutelcontrole · '+dayLabel(km.day)+' '+km.s.label,text:'Sleutel mist: plek '+keyNames(km.r)+(km.r.note?' ('+km.r.note+')':'')+'. Doe de controle opnieuw zodra de sleutel terug is.'});
   return a.sort(function(x,y){return (x.sev==='bad'?0:1)-(y.sev==='bad'?0:1)||(x.day<y.day?-1:1)});
 }
 
@@ -415,13 +416,13 @@ function renderCheck(is){
       return '<li><button type="button" class="hrow'+(i.sev==='bad'?' bad':'')+'" '+(i.b?'data-go="'+esc(i.b.id)+'"':'data-kc="1"')+'><span class="hmain"><b>'+esc(i.title)+'</b><span class="'+(i.sev==='bad'?'hbad':'hsub')+'">'+esc(i.text)+'</span></span><span class="pill '+i.sev+'">'+(i.sev==='bad'?'Actie nodig':(i.tag||'Vandaag'))+'</span></button></li>';
     }).join('')+'</ul><p class="muted" style="font-size:13px">Tik op een regel om te activeren, af te melden of aan te vullen. Rood is te laat, geel hoort bij vandaag of bij een reservering die nog in Mews moet. Na het verblijf blijft een gast hier staan tot de parkeersleutel terug is en de borg is terugbetaald of teruggestort.</p>';
   }
-  /* sleutelcontrole van de garage: elke avond tussen 22:00 en 23:00 gevraagd */
-  var kd=keyDays(7),late=new Date().getHours()>=23;
-  h+='<div class="stack"><div class="spread"><div><h3>Sleutelcontrole garage</h3><span class="muted" style="font-size:13px">elke avond tussen 22:00 en 23:00</span></div><button type="button" class="btn" data-kc="1">'+(keyRec(td)?'Opnieuw controleren':'Nu controleren')+'</button></div>';
+  /* sleutelcontrole van de garage: per dienst, in het uur voor de dienstwissel */
+  var kd=keySlots(9),cur=TIJD?TIJD.slot(new Date()):null;
+  h+='<div class="stack"><div class="spread"><div><h3>Sleutelcontrole garage</h3><span class="muted" style="font-size:13px">per dienst: 06:00–07:00, 14:00–15:00 en 22:00–23:00</span></div><button type="button" class="btn" data-kc="1">'+(cur&&keyAll()[cur.key]?'Opnieuw controleren':'Nu controleren')+'</button></div>';
   h+=kd.length?'<ul class="rows">'+kd.map(function(x){
-    var r=x.r,pill=r?(r.ok?'<span class="pill good">Alles aanwezig</span>':'<span class="pill bad">Mist: '+esc(keyNames(r))+'</span>'):(x.day===td&&!late?'<span class="pill">Nog te doen</span>':'<span class="pill warn">Niet gedaan</span>');
-    return '<li><div class="hrow'+(r&&r.ok===false?' bad':'')+'"><span class="hmain"><b>'+esc(cap(dayLabel(x.day)))+'</b>'+(r?'<span class="hsub">'+esc(stampText(r))+(r.note?' · '+esc(r.note):'')+'</span>':'')+'</span>'+pill+'</div></li>';
-  }).join('')+'</ul>':'<div class="card"><p class="muted">Tussen 22:00 en 23:00 vraagt de site of alle sleutels van de garage aanwezig zijn. De uitkomst komt hier te staan.</p></div>';
+    var r=x.r,pill=r?(r.ok?'<span class="pill good">Alles aanwezig</span>':'<span class="pill bad">Mist: '+esc(keyNames(r))+'</span>'):(x.s.key===cur.key&&cur.open?'<span class="pill">Nog te doen</span>':'<span class="pill warn">Niet gedaan</span>');
+    return '<li><div class="hrow'+(r&&r.ok===false?' bad':'')+'"><span class="hmain"><b>'+esc(cap(dayLabel(x.day))+' · '+x.s.label)+'</b>'+(r?'<span class="hsub">'+esc(stampText(r))+(r.note?' · '+esc(r.note):'')+'</span>':'')+'</span>'+pill+'</div></li>';
+  }).join('')+'</ul>':'<div class="card"><p class="muted">Bij elke dienstwissel vraagt de site of alle sleutels van de garage aanwezig zijn. De uitkomst komt hier te staan.</p></div>';
   h+='</div>';
   h+='<div class="stack"><h3>Wie staat er nu</h3>';
   var now=st.rows.filter(function(r){return r.stay&&r.stay.kind==='gast'&&r.stay.keyOut}),wait=st.rows.filter(function(r){return r.stay&&r.stay.kind==='gast'&&!r.stay.keyOut}).length;
