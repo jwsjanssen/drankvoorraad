@@ -235,14 +235,17 @@ function dayHtml(day,bs){
     +(day!==td?'<button class="btn" id="totoday">Naar vandaag</button>':'')+'</div>';
   h+='<div class="card"><div class="field"><label for="naam">Je naam</label><input class="input" id="naam" autocomplete="name" placeholder="Je naam" value="'+esc(ls('naam')||'')+'"><small>Je naam komt bij alles wat je invult of afhandelt.</small></div></div>';
   if(!st.rows.length)return h+'<div class="card empty"><h3>Nog geen parkeerplekken</h3><p>Voeg de plekken toe bij Plekken.</p></div></div>';
-  h+='<ul class="rows pspots">';
+  /* per plek twee kolommen: links wie er vandaag vertrekt, rechts wie er aankomt (of dat de plek vrij is).
+     Een gast die er al stond en blijft, of een blokkade, loopt over beide kolommen. */
+  h+='<ul class="rows pspots"><li class="pspot phead" aria-hidden="true"><div class="pnr">Plek</div><div class="pcols"><div class="pcell">Vertrek</div><div class="pcell">Aankomst</div></div></li>';
   st.rows.forEach(function(r){
-    var s=r.s;
-    h+='<li class="pspot"><div class="pnr"><b>'+esc(s.nr)+'</b>'+(s.garage?'<span>'+esc(s.garage)+'</span>':'')+'</div><div class="pbody">';
-    if(r.leave)h+=line(r.leave,day,'<span class="ptag">Vertrekt</span>',leaveAct(r.leave));
-    if(r.stay&&r.stay.kind==='gast')h+=line(r.stay,day,r.stay.from===day?'<span class="ptag in">Aankomst</span>':'',stayAct(r.stay));
-    else if(r.stay)h+='<div class="pline"><button type="button" class="pedit" data-bid="'+esc(r.stay.id)+'"><span class="hmain"><b class="muted">Geblokkeerd</b><span class="hsub">'+esc(r.stay.name||'Zonder reden')+' · t/m '+esc(dayLabel(addDays(r.stay.to,-1)))+'</span></span></button><span class="pact"><span class="pill">Niet verhuren</span></span></div>';
-    else h+='<div class="pline free"><span class="hmain"><b class="'+(r.st==='vast'?'muted':'pvrij')+'">'+(r.st==='vast'?'Vast voor '+esc(s.hold):'Vrij')+'</b>'+(s.note?'<span class="hsub">'+esc(s.note)+'</span>':'')+'</span><button type="button" class="btn'+(r.st==='vast'?'':' primary')+'" data-newb="'+esc(s.id)+'">'+(r.st==='vast'?'Toch reserveren':'+ Reserveren')+'</button></div>';
+    var s=r.s,stay=r.stay,gast=stay&&stay.kind==='gast',wide=stay&&!r.leave&&!(gast&&stay.from===day),right;
+    if(gast)right=line(stay,day,stay.from===day?'':'<span class="ptag">Staat er al</span>',stayAct(stay));
+    else if(stay)right='<div class="pline"><button type="button" class="pedit" data-bid="'+esc(stay.id)+'"><span class="hmain"><b class="muted">Geblokkeerd</b><span class="hsub">'+esc(stay.name||'Zonder reden')+' · t/m '+esc(dayLabel(addDays(stay.to,-1)))+'</span></span></button><span class="pact"><span class="pill">Niet verhuren</span></span></div>';
+    else right='<div class="pline free"><span class="hmain"><b class="'+(r.st==='vast'?'muted':'pvrij')+'">'+(r.st==='vast'?'Vast voor '+esc(s.hold):'Vrij')+'</b>'+(s.note?'<span class="hsub">'+esc(s.note)+'</span>':'')+'</span><button type="button" class="btn'+(r.st==='vast'?'':' primary')+'" data-newb="'+esc(s.id)+'">'+(r.st==='vast'?'Toch reserveren':'+ Reserveren')+'</button></div>';
+    h+='<li class="pspot"><div class="pnr"><b>'+esc(s.nr)+'</b>'+(s.garage?'<span>'+esc(s.garage)+'</span>':'')+'</div><div class="pcols">';
+    if(wide)h+='<div class="pcell wide">'+right+'</div>';
+    else h+='<div class="pcell" aria-label="Vertrek">'+(r.leave?line(r.leave,day,'',leaveAct(r.leave)):'<span class="pnone" aria-hidden="true">–</span><span class="vh">Geen vertrek</span>')+'</div><div class="pcell" aria-label="Aankomst">'+right+'</div>';
     h+='</div></li>';
   });
   return h+'</ul></div>';
