@@ -45,6 +45,15 @@ var panel=document.createElement('div');
 panel.id='menu-panel';panel.className='menu-panel';panel.hidden=true;panel.innerHTML=h;
 top.appendChild(panel);
 
+/* de afdelingsnaam rechtsboven brengt je naar het overzicht van die afdeling (de startpagina) */
+var whereEl=document.getElementById('where');
+if(whereEl&&SES&&mod!=='start'){
+  var goHome=function(){location.href=(base||'./')+(mgmt&&here?'?p='+here:'')};
+  whereEl.setAttribute('role','link');whereEl.tabIndex=0;whereEl.classList.add('where-link');whereEl.title='Naar het overzicht';
+  whereEl.addEventListener('click',goHome);
+  whereEl.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();goHome()}});
+}
+
 function isOpen(){return !panel.hidden}
 function open(){panel.hidden=false;btn.setAttribute('aria-expanded','true');var f=panel.querySelector('a');if(f)f.focus()}
 function close(focusBtn){if(!isOpen())return;panel.hidden=true;btn.setAttribute('aria-expanded','false');if(focusBtn)btn.focus()}

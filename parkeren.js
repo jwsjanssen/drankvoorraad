@@ -6,7 +6,7 @@
                                    {b:{<id>:{kind:'gast'|'blok',spot,name,room,from,to,t1,t2,plate,dep,keyOut,keyBack,depBack,mews,noshow,note,by,at,gone}}}
      parklog/<plek>_sl-<JJJJ>      sleutelcontrole (sleutels.js): {k:{<JJJJ-MM-DD>:{ok,missing:[<plek-id>],note,at,by}}}
      park/<plek>_werkwijze         de procedure voor de receptie: {nl:'<markdown>', en:'<markdown>', at:'<JJJJ-MM-DD>'}
-     parklog/<plek>_kb-<JJJJ>      kamerborg: {d:{<id>:{room,name,to,amount,how,back,note,by,at,gone}}}
+     parklog/<plek>_kb-<JJJJ>      kamerborg: niet meer in gebruik (tabblad weggehaald op 2026-11-30); bestaande documenten blijven ongemoeid
    Twee stappen: eerst reserveren (plek, naam, datums), en pas bij aankomst activeren (kamer, kenteken, borg, sleutel uit = keyOut).
    Bij vertrek afmelden (sleutel terug = keyBack, borg terug = depBack).
    mews = de medewerker heeft bevestigd dat de parkeerkosten in Mews (het hotelsysteem) zijn opgeboekt.
@@ -22,6 +22,8 @@ var P=PLEKKEN.filter(function(p){return p.key===KEY&&p.park})[0];
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],
     MAAND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
 var DEP={cash:'Contant',cc:'Creditcard',geen:'Geen borg'};
+/* een parkeerplek verwijderen mag alleen management; de receptie kan plekken wel toevoegen en aanpassen */
+var MGMT=!!(window.DV_SESSION&&window.DV_SESSION.mgmt);
 /* Startindeling: de tien plekken uit de parkeerkalender. Aan te passen onder Plekken. */
 var SEED=[['188','J'],['260','J'],['261','J'],['262','J'],['263','J'],['264','J'],['340','B'],['335','B'],['246','B'],['239','B']];
 
@@ -77,15 +79,6 @@ function bookings(){
     });
   });
   return a.sort(function(x,y){return x.from<y.from?-1:x.from>y.from?1:0});
-}
-function deposits(){
-  var a=[];
-  Object.keys(S.logs).forEach(function(id){
-    if(id.indexOf(KEY+'_kb-')!==0)return;
-    var ds=(S.logs[id]&&S.logs[id].d)||{};
-    Object.keys(ds).forEach(function(did){var d=ds[did];if(!d||d.gone)return;a.push({id:did,doc:id,room:d.room||'',name:d.name||'',to:isDate(d.to)?d.to:'',amount:d.amount||'',how:DEP[d.how]?d.how:'',back:d.back||null,note:d.note||'',by:d.by||'',at:d.at||''})});
-  });
-  return a.sort(function(x,y){return (x.to||'9')<(y.to||'9')?-1:1});
 }
 /* sleutelcontrole (sleutels.js): de uitkomst per dag staat in parklog/<plek>_sl-<JJJJ> */
 function keyRec(day){var d=S.logs[KEY+'_sl-'+day.slice(0,4)];return (d&&d.k&&d.k[day])||null}
@@ -152,10 +145,6 @@ function issues(){
   });
   var km=keyMissing();
   if(km)a.push({k:km,day:km.day,sev:'bad',title:'Sleutelcontrole · '+dayLabel(km.day),text:'Sleutel mist: plek '+keyNames(km.r)+(km.r.note?' ('+km.r.note+')':'')+'. Doe de controle opnieuw zodra de sleutel terug is.'});
-  deposits().forEach(function(d){
-    if(d.back||!d.to||d.to>td)return;
-    a.push({d:d,day:d.to,sev:d.to===td?'warn':'bad',title:'Kamerborg kamer '+(d.room||'?')+(d.name?' · '+d.name:''),text:(d.to===td?'Checkt vandaag uit':'Uitgecheckt op '+dayLabel(d.to))+': borg'+(d.amount?' van '+d.amount:'')+' nog niet terug.'});
-  });
   return a.sort(function(x,y){return (x.sev==='bad'?0:1)-(y.sev==='bad'?0:1)||(x.day<y.day?-1:1)});
 }
 
@@ -170,7 +159,6 @@ function write(path,patch){
   return p;
 }
 function saveBooking(docId,bid,fields){var b={};b[bid]=fields;return write('parklog/'+docId,{page:KEY,b:b})}
-function saveDeposit(docId,did,fields){var d={};d[did]=fields;return write('parklog/'+docId,{page:KEY,d:d})}
 function saveSpot(sid,fields){var o={};o[sid]=fields;return write('park/'+KEY,{page:KEY,spots:o})}
 function seed(){
   if(S.seeding)return;S.seeding=true;
@@ -194,7 +182,7 @@ function render(){
   var v=$('#view');
   if(!S.cfgLoaded||!S.logsLoaded){v.innerHTML='<div class="empty"><h3>Parkeren laden…</h3><p>De plekken en verhuringen worden opgehaald.</p></div>';return}
   var act=document.activeElement,keep=act&&(act.id==='naam'||act.id==='zoek')?{id:act.id,v:act.value,a:act.selectionStart}:null;
-  if(S.view==='kalender')renderCal(is);else if(S.view==='controle')renderCheck(is);else if(S.view==='kamerborg')renderDeposits();else if(S.view==='werkwijze')renderSop();else renderSpots();
+  if(S.view==='kalender')renderCal(is);else if(S.view==='controle')renderCheck(is);else if(S.view==='werkwijze')renderSop();else renderSpots();
   if(keep){var f=$('#'+keep.id);if(f){f.value=keep.v;f.focus();try{f.setSelectionRange(keep.a,keep.a)}catch(e){}}}
 }
 function bookingSub(b,day){
@@ -424,7 +412,7 @@ function renderCheck(is){
   if(!is.length)h+='<div class="note good">Alles is geactiveerd en afgemeld. Er staat niemand zonder registratie, alle parkeersleutels zijn terug en alle borgen zijn terugbetaald of teruggestort.</div>';
   else{
     h+='<ul class="rows">'+is.map(function(i){
-      return '<li><button type="button" class="hrow'+(i.sev==='bad'?' bad':'')+'" '+(i.b?'data-go="'+esc(i.b.id)+'"':i.k?'data-kc="1"':'data-did="'+esc(i.d.id)+'"')+'><span class="hmain"><b>'+esc(i.title)+'</b><span class="'+(i.sev==='bad'?'hbad':'hsub')+'">'+esc(i.text)+'</span></span><span class="pill '+i.sev+'">'+(i.sev==='bad'?'Actie nodig':(i.tag||'Vandaag'))+'</span></button></li>';
+      return '<li><button type="button" class="hrow'+(i.sev==='bad'?' bad':'')+'" '+(i.b?'data-go="'+esc(i.b.id)+'"':'data-kc="1"')+'><span class="hmain"><b>'+esc(i.title)+'</b><span class="'+(i.sev==='bad'?'hbad':'hsub')+'">'+esc(i.text)+'</span></span><span class="pill '+i.sev+'">'+(i.sev==='bad'?'Actie nodig':(i.tag||'Vandaag'))+'</span></button></li>';
     }).join('')+'</ul><p class="muted" style="font-size:13px">Tik op een regel om te activeren, af te melden of aan te vullen. Rood is te laat, geel hoort bij vandaag of bij een reservering die nog in Mews moet. Na het verblijf blijft een gast hier staan tot de parkeersleutel terug is en de borg is terugbetaald of teruggestort.</p>';
   }
   /* sleutelcontrole van de garage: elke avond tussen 22:00 en 23:00 gevraagd */
@@ -464,52 +452,6 @@ function buildCsv(mo){
   return '﻿'+L.map(function(r){return r.map(q).join(';')}).join('\r\n');
 }
 
-/* --- kamerborg --- */
-function renderDeposits(){
-  var ds=deposits(),open=ds.filter(function(d){return !d.back}),done=ds.filter(function(d){return d.back}).sort(function(a,b){return a.back.at<b.back.at?1:-1}).slice(0,30),td=today();
-  var h='<section class="stack"><div class="spread"><div><h2>Kamerborg</h2><span class="muted">'+open.length+' open</span></div><button class="btn primary" id="d-add">Borg toevoegen</button></div>';
-  h+=open.length?'<ul class="rows">'+open.map(function(d){
-    var late=d.to&&d.to<td,due=d.to===td;
-    return '<li><button type="button" class="hrow'+(late?' bad':'')+'" data-did="'+esc(d.id)+'"><span class="htime num">K '+esc(d.room||'?')+'</span><span class="hmain"><b>'+esc(d.name||'Zonder naam')+'</b><span class="hsub">'+esc([d.amount,d.how?DEP[d.how].toLowerCase():'',d.to?'check-out '+dayLabel(d.to):''].filter(Boolean).join(' · '))+'</span>'+(d.note?'<span class="hsub">'+esc(d.note)+'</span>':'')+'</span><span class="pill '+(late?'bad':due?'warn':'')+'">'+(late?'Te laat':due?'Vandaag':'Open')+'</span></button></li>';
-  }).join('')+'</ul>':'<div class="card"><p class="muted">Er staat geen kamerborg open.</p></div>';
-  if(done.length)h+='<div class="stack"><h3>Teruggegeven</h3><ul class="rows">'+done.map(function(d){
-    return '<li><button type="button" class="hrow" data-did="'+esc(d.id)+'"><span class="htime num">K '+esc(d.room||'?')+'</span><span class="hmain"><b>'+esc(d.name||'Zonder naam')+'</b><span class="hsub">'+esc([d.amount,d.how?DEP[d.how].toLowerCase():''].filter(Boolean).join(' · '))+' · terug: '+esc(stampText(d.back))+'</span></span><span class="pill good">Terug</span></button></li>';
-  }).join('')+'</ul></div>';
-  h+='</section>';
-  $('#view').innerHTML=h;
-}
-function openDeposit(did){
-  var d=did?deposits().filter(function(x){return x.id===did})[0]:null;if(did&&!d)return;
-  var h='<h2>'+(d?'Kamerborg aanpassen':'Kamerborg toevoegen')+'</h2>'
-    +'<div class="grid2"><div class="field"><label for="d-room">Kamernummer</label><input class="input" id="d-room" autocomplete="off" maxlength="20" inputmode="numeric" value="'+esc(d?d.room:'')+'"></div>'
-    +'<div class="field"><label for="d-name">Naam gast</label><input class="input" id="d-name" autocomplete="off" maxlength="80" value="'+esc(d?d.name:'')+'"></div></div>'
-    +'<div class="grid2"><div class="field"><label for="d-amount">Bedrag</label><input class="input" id="d-amount" autocomplete="off" maxlength="20" placeholder="bv. € 100" value="'+esc(d?d.amount:'')+'"></div>'
-    +'<div class="field"><label for="d-how">Hoe betaald</label><select class="input" id="d-how"><option value="cash"'+(d&&d.how==='cash'?' selected':'')+'>Contant</option><option value="cc"'+(d&&d.how==='cc'?' selected':'')+'>Creditcard</option></select></div></div>'
-    +'<div class="field"><label for="d-to">Check-out</label><input class="input" id="d-to" type="date" value="'+esc(d?d.to:addDays(today(),1))+'"></div>'
-    +'<div class="pchecks">'+chk('d-back','Borg teruggegeven of geannuleerd',d&&d.back,d&&stampText(d.back))+'</div>'
-    +'<div class="field"><label for="d-note">Opmerking</label><input class="input" id="d-note" autocomplete="off" maxlength="200" value="'+esc(d?d.note:'')+'"></div>'
-    +'<p class="gate-msg" id="d-msg" role="alert" style="min-height:0"></p><div class="spread" id="d-btns">'+(d?'<button class="btn danger" id="d-del">Verwijderen</button>':'<span></span>')+'<span class="rowflex"><button class="btn ghost" data-close>Annuleren</button><button class="btn primary" id="d-save">Opslaan</button></span></div>';
-  openModal(h);$('#modal .sheet').setAttribute('data-did',did||'');
-  if(!d)setTimeout(function(){var f=$('#d-room');if(f)f.focus()},50);
-}
-function doSaveDeposit(){
-  var did=$('#modal .sheet').getAttribute('data-did'),msg=$('#d-msg'),old=did?deposits().filter(function(x){return x.id===did})[0]:null;
-  if(!me()){closeModal();toast('Vul eerst je naam in bij Kalender.');return}
-  var room=$('#d-room').value.trim(),to=$('#d-to').value;
-  if(!room){msg.textContent='Vul het kamernummer in.';$('#d-room').focus();return}
-  if(!isDate(to)){msg.textContent='Vul de datum van check-out in.';$('#d-to').focus();return}
-  var f={room:room,name:$('#d-name').value.trim(),amount:$('#d-amount').value.trim(),how:$('#d-how').value,to:to,note:$('#d-note').value.trim(),back:$('#d-back').checked?((old&&old.back)||stamp()):null};
-  if(!old){f.by=me();f.at=new Date().toISOString()}
-  var b=$('#d-save');b.disabled=true;b.textContent='Opslaan…';
-  saveDeposit(old?old.doc:KEY+'_kb-'+to.slice(0,4),did||uid('d'),f).then(function(){closeModal();toast('Kamerborg opgeslagen.')},function(){b.disabled=false;b.textContent='Opslaan';msg.textContent='Opslaan lukt niet. Controleer je internetverbinding.'});
-}
-function doDeleteDeposit(){
-  var d=deposits().filter(function(x){return x.id===$('#modal .sheet').getAttribute('data-did')})[0];if(!d)return;
-  var btn=$('#d-del');
-  if(!btn.hasAttribute('data-sure')){btn.setAttribute('data-sure','');btn.textContent='Zeker weten? Tik nogmaals';return}
-  btn.disabled=true;
-  saveDeposit(d.doc,d.id,{gone:true,goneBy:me()}).then(function(){closeModal();toast('Verwijderd.')},function(){btn.disabled=false;toast('Verwijderen lukt niet.')});
-}
 
 /* --- plekken beheren --- */
 function renderSpots(){
@@ -530,7 +472,7 @@ function openSpot(sid){
     +'<div class="field"><label for="s-garage">Garage of locatie (optioneel)</label><input class="input" id="s-garage" autocomplete="off" maxlength="20" value="'+esc(s?s.garage:'')+'" placeholder="bv. J"></div></div>'
     +'<div class="field"><label for="s-hold">Vast voor (optioneel)</label><input class="input" id="s-hold" autocomplete="off" maxlength="40" value="'+esc(s?s.hold:'')+'" placeholder="bv. directie"><small>Laat leeg als de plek gewoon te verhuren is.</small></div>'
     +'<div class="field"><label for="s-note">Opmerking (optioneel)</label><input class="input" id="s-note" autocomplete="off" maxlength="80" value="'+esc(s?s.note:'')+'" placeholder="bv. als laatste verkopen, geen sleutel"></div>'
-    +'<p class="gate-msg" id="s-msg" role="alert" style="min-height:0"></p><div class="spread" id="s-btns">'+(s?'<button class="btn danger" id="s-del">Verwijderen</button>':'<span></span>')+'<span class="rowflex"><button class="btn ghost" data-close>Annuleren</button><button class="btn primary" id="s-save">Opslaan</button></span></div>';
+    +'<p class="gate-msg" id="s-msg" role="alert" style="min-height:0"></p><div class="spread" id="s-btns">'+(s&&MGMT?'<button class="btn danger" id="s-del">Verwijderen</button>':'<span>'+(s?'<small class="muted">Verwijderen kan alleen management.</small>':'')+'</span>')+'<span class="rowflex"><button class="btn ghost" data-close>Annuleren</button><button class="btn primary" id="s-save">Opslaan</button></span></div>';
   openModal(h);$('#modal .sheet').setAttribute('data-sid',sid||'');
   if(!s)setTimeout(function(){var f=$('#s-nr');if(f)f.focus()},50);
 }
@@ -544,6 +486,7 @@ function doSaveSpot(){
   saveSpot(sid,f).then(function(){closeModal();toast('Plek opgeslagen.')},function(){b.disabled=false;b.textContent='Opslaan';msg.textContent='Opslaan lukt niet. Controleer je internetverbinding.'});
 }
 function doDeleteSpot(){
+  if(!MGMT)return;
   var sid=$('#modal .sheet').getAttribute('data-sid'),btn=$('#s-del'),td=today();
   if(bookings().some(function(b){return b.spot===sid&&!b.noshow&&b.to>td})){$('#s-msg').textContent='Op deze plek staan nog lopende of toekomstige verhuringen. Verplaats of verwijder die eerst.';return}
   if(!btn.hasAttribute('data-sure')){btn.setAttribute('data-sure','');btn.textContent='Zeker weten? Tik nogmaals';return}
@@ -593,7 +536,7 @@ function renderSop(){
 }
 
 /* ---------- bediening ---------- */
-var VIEWS=['kalender','controle','kamerborg','plekken','werkwijze'];
+var VIEWS=['kalender','controle','plekken','werkwijze'];
 function setView(v){if(VIEWS.indexOf(v)<0)v='kalender';S.view=v;render();window.scrollTo(0,0)}
 function setDay(day,scroll){S.day=day;S.month=day.slice(0,7);render();if(scroll){var d=$('#dag');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})}}
 document.addEventListener('click',function(ev){
@@ -632,10 +575,6 @@ document.addEventListener('click',function(ev){
   if(el.id==='b-save'){doSaveBooking();return}
   if(el.id==='b-del'){askDeleteBooking();return}
   if(el.id==='b-del2'){doDeleteBooking();return}
-  if(el.id==='d-add'){openDeposit(null);return}
-  if(el.hasAttribute('data-did')){openDeposit(el.getAttribute('data-did'));return}
-  if(el.id==='d-save'){doSaveDeposit();return}
-  if(el.id==='d-del'){doDeleteDeposit();return}
   if(el.id==='s-add'){openSpot(null);return}
   if(el.hasAttribute('data-sid')){openSpot(el.getAttribute('data-sid'));return}
   if(el.id==='s-save'){doSaveSpot();return}
@@ -664,7 +603,7 @@ document.addEventListener('keydown',function(ev){
   if(ev.key!=='Enter')return;
   var el=ev.target;
   if(el.id==='naam'||el.id==='zoek'){ev.preventDefault();el.blur();return}
-  if(modalOpen()&&el.tagName==='INPUT'&&el.type!=='checkbox'){ev.preventDefault();var b=$('#b-save')||$('#a-save')||$('#d-save')||$('#s-save');if(b)b.click()}
+  if(modalOpen()&&el.tagName==='INPUT'&&el.type!=='checkbox'){ev.preventDefault();var b=$('#b-save')||$('#a-save')||$('#s-save');if(b)b.click()}
 });
 $('#modal').addEventListener('click',function(ev){if(ev.target===this)closeModal()});
 window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(v&&v!==S.view)setView(v)});

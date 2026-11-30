@@ -67,3 +67,27 @@
 .tile small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .plekcard{padding:6px}
 .startfoot{font-size:13.5px}
+
+/* --- overzicht (startpagina): per onderdeel wat er nog openstaat --- */
+.where-link{cursor:pointer}
+.where-link:hover{filter:brightness(1.12)}
+.where-link:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.ovsum{font-size:15px}
+.ovgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;align-items:start}
+.ovcard{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--good);border-radius:var(--r);text-decoration:none;color:var(--ink)}
+.ovcard.warn{border-left-color:var(--warn)} .ovcard.bad{border-left-color:var(--bad)}
+.ovcard:hover{border-color:var(--control)}
+.ovcard.warn:hover{border-left-color:var(--warn)} .ovcard.bad:hover{border-left-color:var(--bad)} .ovcard:not(.warn):not(.bad):hover{border-left-color:var(--good)}
+.ovhead{display:flex;align-items:center;gap:10px;padding:14px 14px 12px}
+.ovhead > span:first-child{flex:1;min-width:0}
+.ovhead b{display:block;font-family:var(--font-display);font-size:19px}
+.ovhead small{display:block;color:var(--muted);font-size:13px;margin-top:1px}
+.ovlines{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.ovline{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;font-size:14px}
+.ovline + .ovline{border-top:1px dashed var(--line)}
+.ovline > span:first-child{min-width:0;overflow-wrap:anywhere}
+.ovline small{color:var(--muted);font-size:12.5px;margin-left:4px;white-space:nowrap}
+.ovname{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);min-height:38px}
+.ovname:hover b{text-decoration:underline;text-underline-offset:3px}
+.ovchip b{font-weight:700;margin-left:5px}
+.ovchip.good{border-color:var(--good);color:var(--good)} .ovchip.warn{border-color:var(--warn);background:var(--warn-bg);color:var(--warn)} .ovchip.bad{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
