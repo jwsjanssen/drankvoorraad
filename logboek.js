@@ -1,7 +1,7 @@
 /* Logboek van de receptie: belangrijke opmerkingen van gasten en collega's, met de actie die nodig is.
    Op elke pagina van de receptie staat rechtsonder een kleine knop "Logboek"; een tik maakt hem groot
    (notitie schrijven, zien wat er openstaat). De hele lijst staat op logboek/?p=<plek>; daar opent management
-   elke ochtend het ochtendoverzicht: alle open acties en alles wat sinds gisteren 07:00 is genoteerd.
+   elke ochtend het overzicht: alle open acties en alles wat sinds gisteren 07:00 is genoteerd.
    Gegevens (zie backend.js):
      logboek/<plek>             instelling: {page, to:['<naam>',…]}  de namen bij "Gericht aan" (staan niet in de code)
      logboek/<plek>_<JJJJ-MM>   notities, in de maand van noteren:
@@ -268,7 +268,7 @@ function buildPage(){
   view.innerHTML='<section class="stack lb-page"><div class="lb-head"><div><h2>Logboek</h2><span class="muted">Belangrijke opmerkingen van gasten en collega\'s, met de actie en of het is opgelost.</span></div>'
     +'<button type="button" class="btn primary" id="lb-new" aria-controls="lb-formbox">Nieuwe notitie</button></div>'
     +'<div class="card" id="lb-formbox" hidden>'+formHtml()+'</div>'
-    +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="true">Ochtendoverzicht</button><button type="button" data-f="open" aria-pressed="false">Nog open</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
+    +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="true">Overzicht</button><button type="button" data-f="open" aria-pressed="false">Nog open</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
     +'<select class="input" id="lb-who" aria-label="Gericht aan" hidden>'+whoHtml()+'</select>'
     +'<select class="input" id="lb-dept" aria-label="Afdeling"><option value="">Afdeling: alle</option>'+AFD.map(function(a){return '<option>'+a+'</option>'}).join('')+'</select>'
     +'<input class="input" id="lb-q" type="search" placeholder="Zoek op kamer, naam of tekst" aria-label="Zoeken in het logboek">'
@@ -304,7 +304,7 @@ window.claude.use('db').then(function(db){
     var o={};qs.docs.forEach(function(d){if(d.id.indexOf(KEY+'_')===0)o[d.id]=d.data()});
     S.docs=o;S.ready=true;renderList(false);
   });
-  /* het ochtendoverzicht schuift mee met de klok */
+  /* het overzicht schuift mee met de klok */
   setInterval(function(){if(!document.hidden)renderList(false)},300000);
 });
 })();

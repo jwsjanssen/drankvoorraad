@@ -69,7 +69,7 @@ window.DV_LOGBOEK={
     });
     return out.sort(function(a,b){return a.t<b.t?1:a.t>b.t?-1:0});
   },
-  /* het ochtendoverzicht loopt vanaf gisteren 07:00 */
+  /* het overzicht loopt vanaf gisteren 07:00 */
   since:function(now){var d=new Date(now.getTime());d.setDate(d.getDate()-1);d.setHours(7,0,0,0);return d.toISOString()},
   state:function(docs,K,now){
     var es=this.entries(docs,K),s=this.since(now||new Date());
