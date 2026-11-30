@@ -5,6 +5,7 @@
      parklog/<plek>_<JJJJ-MM>      verhuringen en blokkades, in de maand van aankomst:
                                    {b:{<id>:{kind:'gast'|'blok',spot,name,room,from,to,t1,t2,plate,dep,keyOut,keyBack,depBack,mews,noshow,note,by,at,gone}}}
      parklog/<plek>_sl-<JJJJ>      sleutelcontrole per dienst (sleutels.js): {k:{<JJJJ-MM-DDTHH>:{ok,missing:[<plek-id>],note,at,by}}}
+     parklog/log_<plek>_<JJJJ-MM>  logboek, door de database bijgehouden en alleen voor management leesbaar: {e:{<id>:{t,via,s,id,nieuw,was,nu,snap}}}
      park/<plek>_werkwijze         de procedure voor de receptie: {nl:'<markdown>', en:'<markdown>', at:'<JJJJ-MM-DD>'}
      parklog/<plek>_kb-<JJJJ>      kamerborg: niet meer in gebruik (tabblad weggehaald op 2026-11-30); bestaande documenten blijven ongemoeid
    Twee stappen: eerst reserveren (plek, naam, datums), en pas bij aankomst activeren (kamer, kenteken, borg, sleutel uit = keyOut).
@@ -27,7 +28,7 @@ var MGMT=!!(window.DV_SESSION&&window.DV_SESSION.mgmt);
 /* Startindeling: de tien plekken uit de parkeerkalender. Aan te passen onder Plekken. */
 var SEED=[['188','J'],['260','J'],['261','J'],['262','J'],['263','J'],['264','J'],['340','B'],['335','B'],['246','B'],['239','B']];
 
-var S={db:null,dl:null,sop:null,sopLoaded:false,lang:'nl',view:'kalender',day:null,month:null,cfg:null,cfgLoaded:false,logs:{},logsLoaded:false,q:'',seeding:false};
+var S={db:null,dl:null,sop:null,sopLoaded:false,lang:'nl',audit:{},logMonth:null,lq:'',view:'kalender',day:null,month:null,cfg:null,cfgLoaded:false,logs:{},logsLoaded:false,q:'',seeding:false};
 var chain={},toastT;
 
 /* ---------- hulpjes ---------- */
@@ -159,8 +160,10 @@ function write(path,patch){
   chain[path]=p.then(null,function(){});
   return p;
 }
-function saveBooking(docId,bid,fields){var b={};b[bid]=fields;return write('parklog/'+docId,{page:KEY,b:b})}
-function saveSpot(sid,fields){var o={};o[sid]=fields;return write('park/'+KEY,{page:KEY,spots:o})}
+/* bij elke wijziging gaat mee wie hem deed: het logboek (database, alleen voor management) leest dat uit */
+function edited(f){f.editBy=me();f.editAt=new Date().toISOString();return f}
+function saveBooking(docId,bid,fields){var b={};b[bid]=edited(fields);return write('parklog/'+docId,{page:KEY,b:b})}
+function saveSpot(sid,fields){var o={};o[sid]=edited(fields);return write('park/'+KEY,{page:KEY,spots:o})}
 function seed(){
   if(S.seeding)return;S.seeding=true;
   var o={};SEED.forEach(function(x,i){o['s'+p2(i+1)]={nr:x[0],garage:x[1],ord:i+1}});
@@ -182,8 +185,8 @@ function render(){
   });
   var v=$('#view');
   if(!S.cfgLoaded||!S.logsLoaded){v.innerHTML='<div class="empty"><h3>Parkeren laden…</h3><p>De plekken en verhuringen worden opgehaald.</p></div>';return}
-  var act=document.activeElement,keep=act&&(act.id==='naam'||act.id==='zoek')?{id:act.id,v:act.value,a:act.selectionStart}:null;
-  if(S.view==='kalender')renderCal(is);else if(S.view==='controle')renderCheck(is);else if(S.view==='werkwijze')renderSop();else renderSpots();
+  var act=document.activeElement,keep=act&&(act.id==='naam'||act.id==='zoek'||act.id==='lzoek')?{id:act.id,v:act.value,a:act.selectionStart}:null;
+  if(S.view==='kalender')renderCal(is);else if(S.view==='controle')renderCheck(is);else if(S.view==='werkwijze')renderSop();else if(S.view==='logboek')renderLog();else renderSpots();
   if(keep){var f=$('#'+keep.id);if(f){f.value=keep.v;f.focus();try{f.setSelectionRange(keep.a,keep.a)}catch(e){}}}
 }
 function bookingSub(b,day){
@@ -402,6 +405,7 @@ function askDeleteBooking(){
   $('#b-btns').outerHTML='<div class="note bad" id="b-btns"><p style="margin-bottom:10px"><b>Verwijderen?</b> De plek komt vrij voor deze periode. Is de gast niet komen opdagen, gebruik dan liever "Niet gekomen".</p><div class="rowflex"><button class="btn" data-close>Nee, laat staan</button><button class="btn danger" id="b-del2">Ja, verwijderen</button></div></div>';
 }
 function doDeleteBooking(){
+  if(!me()){closeModal();needName();return}
   var b=bookings().filter(function(x){return x.id===$('#modal .sheet').getAttribute('data-bid')})[0],btn=$('#b-del2');if(!b)return;btn.disabled=true;
   saveBooking(b.doc,b.id,{gone:true,goneBy:me(),goneAt:new Date().toISOString()}).then(function(){closeModal();toast('Verwijderd.')},function(){btn.disabled=false;toast('Verwijderen lukt niet. Controleer je internetverbinding.')});
 }
@@ -458,6 +462,7 @@ function buildCsv(mo){
 function renderSpots(){
   var ss=spots();
   var h='<section class="stack"><div class="spread"><div><h2>Plekken</h2><span class="muted">'+ss.length+' '+(ss.length===1?'parkeerplek':'parkeerplekken')+'</span></div><button class="btn primary" id="s-add">Plek toevoegen</button></div>';
+  h+='<div class="card"><div class="field"><label for="naam">Je naam</label><input class="input" id="naam" autocomplete="name" placeholder="Je naam" value="'+esc(ls('naam')||'')+'"><small>Je naam komt bij alles wat je toevoegt, wijzigt of verwijdert.</small></div></div>';
   if(!ss.length)h+='<div class="card empty"><h3>Nog geen plekken</h3><p>Voeg de parkeerplekken toe die jullie verhuren.</p></div>';
   else{
     h+='<ul class="rows">'+ss.map(function(s,i){
@@ -478,6 +483,7 @@ function openSpot(sid){
   if(!s)setTimeout(function(){var f=$('#s-nr');if(f)f.focus()},50);
 }
 function doSaveSpot(){
+  if(!needName()){closeModal();return}
   var sid=$('#modal .sheet').getAttribute('data-sid'),msg=$('#s-msg'),nr=$('#s-nr').value.trim();
   if(!nr){msg.textContent='Vul het nummer van de plek in.';$('#s-nr').focus();return}
   if(spots().some(function(s){return s.id!==sid&&s.nr===nr})){msg.textContent='Plek '+nr+' bestaat al.';$('#s-nr').focus();return}
@@ -487,18 +493,19 @@ function doSaveSpot(){
   saveSpot(sid,f).then(function(){closeModal();toast('Plek opgeslagen.')},function(){b.disabled=false;b.textContent='Opslaan';msg.textContent='Opslaan lukt niet. Controleer je internetverbinding.'});
 }
 function doDeleteSpot(){
-  if(!MGMT)return;
+  if(!MGMT||!needName())return;
   var sid=$('#modal .sheet').getAttribute('data-sid'),btn=$('#s-del'),td=today();
   if(bookings().some(function(b){return b.spot===sid&&!b.noshow&&b.to>td})){$('#s-msg').textContent='Op deze plek staan nog lopende of toekomstige verhuringen. Verplaats of verwijder die eerst.';return}
   if(!btn.hasAttribute('data-sure')){btn.setAttribute('data-sure','');btn.textContent='Zeker weten? Tik nogmaals';return}
   btn.disabled=true;
-  saveSpot(sid,{gone:td}).then(function(){closeModal();toast('Plek verwijderd.')},function(){btn.disabled=false;toast('Verwijderen lukt niet.')});
+  saveSpot(sid,{gone:td,goneBy:me()}).then(function(){closeModal();toast('Plek verwijderd.')},function(){btn.disabled=false;toast('Verwijderen lukt niet.')});
 }
 function moveSpot(id,dir){
   var ss=spots(),i=ss.map(function(s){return s.id}).indexOf(id),j=i+dir;
   if(i<0||j<0||j>=ss.length)return;
   var t=ss[i];ss[i]=ss[j];ss[j]=t;
-  var o={};ss.forEach(function(s,k){if(s.ord!==k+1)o[s.id]={ord:k+1}});
+  if(!needName())return;
+  var o={};ss.forEach(function(s,k){if(s.ord!==k+1)o[s.id]=edited({ord:k+1})});
   write('park/'+KEY,{page:KEY,spots:o}).then(null,function(){toast('Volgorde opslaan lukt niet.')});
 }
 
@@ -536,8 +543,86 @@ function renderSop(){
   $('#view').innerHTML=h+'</section>';
 }
 
+/* --- logboek (alleen management): wat er wanneer is toegevoegd, gewijzigd of verwijderd, en door wie.
+       De database houdt het zelf bij in parklog/log_<plek>_<JJJJ-MM> (zie supabase/schema.sql); een afdeling
+       kan het niet lezen en niet wijzigen. --- */
+var LF={spot:'Plek',name:'Naam',room:'Kamer',from:'Aankomst',to:'Vertrek',t1:'Aankomst vanaf',t2:'Vertrek uiterlijk',plate:'Kenteken',dep:'Borg',note:'Opmerking',nr:'Nummer',garage:'Garage',hold:'Vast voor',kind:'Soort'};
+var LSTAMP=[['keyOut','Geactiveerd','Activering ongedaan gemaakt'],['keyBack','Sleutel terug','Sleutel terug ongedaan gemaakt'],['depBack','Borg terug','Borg terug ongedaan gemaakt'],['noshow','Niet gekomen','Niet gekomen ongedaan gemaakt'],['mews','Kosten in Mews bevestigd','Mews-bevestiging weggehaald']];
+function logVal(k,v){
+  if(v==null||v==='')return 'leeg';
+  if(k==='spot')return spotName(v);
+  if(k==='from'||k==='to')return isDate(v)?dayLabel(v):String(v);
+  if(k==='dep')return DEP[v]||String(v);
+  if(k==='kind')return v==='blok'?'blokkade':'gast';
+  return String(v);
+}
+function logVia(v){
+  if(v==='management')return 'Management';
+  if(v==='database')return 'beheer (database)';
+  var p=PLEKKEN.filter(function(x){return x.key===v})[0];return p?p.area:String(v||'onbekend');
+}
+function logEntries(mo){
+  var a=[];
+  Object.keys(S.audit).forEach(function(id){
+    if(id.indexOf('log_'+KEY+'_'+mo)!==0)return;
+    var e=(S.audit[id]||{}).e||{};
+    Object.keys(e).forEach(function(k){var x=e[k];if(x&&x.t)a.push({k:k,x:x})});
+  });
+  return a.sort(function(p,q){return p.k<q.k?1:-1});
+}
+/* een regel uit het logboek in gewone taal: wat, waarover, welke velden, door wie */
+function logText(x){
+  var n=x.nu,w=x.was||{},s=x.snap||{},obj=!!n&&typeof n==='object',gone=!obj||!!n.gone,d=[],what='',subject='',cls='';
+  var who=(obj&&n.gone?(n.goneBy||s.goneBy):'')||s.editBy||s.by||'';
+  function fields(){if(obj)Object.keys(n).forEach(function(k){if(LF[k]&&k!=='kind'&&logVal(k,w[k])!==logVal(k,n[k]))d.push(LF[k]+': '+logVal(k,w[k])+' → '+logVal(k,n[k]))})}
+  if(x.s==='b'){
+    var blok=s.kind==='blok',thing=blok?'Blokkade':'Reservering';
+    subject='Plek '+spotName(s.spot)+' · '+(s.name||'zonder naam')+(isDate(s.from)&&isDate(s.to)?' · '+dayLabel(s.from)+' – '+dayLabel(blok?addDays(s.to,-1):s.to):'');
+    if(x.nieuw){
+      what=thing+' toegevoegd';cls='good';
+      if(obj){['room','plate','note'].forEach(function(k){if(n[k])d.push(LF[k]+': '+logVal(k,n[k]))});if(n.mews)d.push('Kosten in Mews bevestigd')}
+    }else if(gone){what=thing+' verwijderd';cls='bad'}
+    else{
+      var acts=[];LSTAMP.forEach(function(z){if(z[0] in n)acts.push(n[z[0]]?z[1]:z[2])});
+      what=acts.length?acts.join(' · '):thing+' gewijzigd';fields();
+    }
+  }else if(x.s==='spots'){
+    subject='Plek '+(s.nr||'?')+(s.garage?' '+s.garage:'');
+    if(x.nieuw){what='Plek toegevoegd';cls='good'}
+    else if(gone){what='Plek verwijderd';cls='bad'}
+    else{fields();what=d.length?'Plek gewijzigd':('ord' in n?'Volgorde van de plekken gewijzigd':'Plek opgeslagen zonder wijziging')}
+  }else if(x.s==='k'){
+    var sl=/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}))?$/.exec(x.id||'');
+    subject='Sleutelcontrole'+(sl?' · '+dayLabel(sl[1])+(sl[2]?' '+sl[2]+':00':''):'');
+    who=s.by||who;
+    if(s.ok===false){what='Sleutel mist: '+((s.missing||[]).map(spotName).join(', ')||'onbekend');cls='bad'}else{what='Alle sleutels aanwezig';cls='good'}
+    if(!x.nieuw)d.push('Controle opnieuw gedaan');
+  }else{what='Gewijzigd';subject=x.doc||''}
+  return {what:what,subject:subject,d:d,who:who,cls:cls,via:logVia(x.via)};
+}
+function renderLog(){
+  var mo=S.logMonth||today().slice(0,7),all=logEntries(mo),q=S.lq.trim().toLowerCase(),cur=mo===today().slice(0,7);
+  var rows=all.map(function(e){var t=logText(e.x);t.at=new Date(e.x.t);return t}).filter(function(t){return !q||(t.what+' '+t.subject+' '+t.d.join(' ')+' '+t.who+' '+t.via).toLowerCase().indexOf(q)>=0});
+  var h='<section class="stack"><div><h2>Logboek</h2><span class="muted">Alleen zichtbaar voor management · het systeem houdt het zelf bij; een afdeling kan het niet inzien of aanpassen</span></div>'
+    +'<div class="daybar"><button class="iconbtn" id="lprev" aria-label="Vorige maand">‹</button><div class="dy"><b>'+esc(cap(monthLabel(mo)))+'</b><span class="muted">'+rows.length+(q?' van '+all.length:'')+' '+(rows.length===1?'regel':'regels')+'</span></div><button class="iconbtn" id="lnext" aria-label="Volgende maand"'+(cur?' disabled':'')+'>›</button></div>'
+    +'<div class="field"><label for="lzoek" class="vh">Zoek in het logboek</label><input class="input" id="lzoek" type="search" autocomplete="off" placeholder="Zoek op gast, plek, medewerker of actie" value="'+esc(S.lq)+'"></div>';
+  if(!rows.length)h+='<div class="card empty"><h3>'+(all.length?'Niets gevonden':'Nog niets vastgelegd in '+esc(monthLabel(mo)))+'</h3><p>'+(all.length?'Geen regels voor "'+esc(S.lq.trim())+'".':'Zodra iemand een reservering, blokkade, plek of sleutelcontrole toevoegt, wijzigt of verwijdert, staat het hier.')+'</p></div>';
+  else{
+    var day='';
+    rows.slice(0,600).forEach(function(t){
+      var dk=ymd(t.at);
+      if(dk!==day){h+=(day?'</ul>':'')+'<h3 class="logday">'+esc(cap(dayLabel(dk)))+'</h3><ul class="rows">';day=dk}
+      h+='<li><div class="hrow logrow"><span class="htime num">'+hm(t.at)+'</span><span class="hmain"><b>'+esc(t.what)+'</b><span class="hsub">'+esc(t.subject)+'</span>'
+        +(t.d.length?'<span class="hsub logd">'+esc(t.d.join(' · '))+'</span>':'')+'<span class="hsub">door <b>'+esc(t.who||'onbekend')+'</b> · ingelogd als '+esc(t.via)+'</span></span>'
+        +(t.cls?'<span class="pill '+t.cls+'">'+(t.cls==='bad'?(/mist/.test(t.what)?'Mist':'Verwijderd'):/Sleutel/.test(t.what)?'Geteld':'Nieuw')+'</span>':'')+'</div></li>';
+    });
+    h+='</ul>'+(rows.length>600?'<p class="muted">De eerste 600 regels worden getoond. Zoek om verder te verfijnen.</p>':'');
+  }
+  $('#view').innerHTML=h+'</section>';
+}
+
 /* ---------- bediening ---------- */
-var VIEWS=['kalender','controle','plekken','werkwijze'];
+var VIEWS=['kalender','controle','plekken','werkwijze'].concat(MGMT?['logboek']:[]);
 function setView(v){if(VIEWS.indexOf(v)<0)v='kalender';S.view=v;render();window.scrollTo(0,0)}
 function setDay(day,scroll){S.day=day;S.month=day.slice(0,7);render();if(scroll){var d=$('#dag');if(d)d.scrollIntoView({behavior:'smooth',block:'start'})}}
 document.addEventListener('click',function(ev){
@@ -545,6 +630,7 @@ document.addEventListener('click',function(ev){
   if(el){ev.preventDefault();var v=el.getAttribute('href').slice(1);try{history.replaceState(null,'',location.pathname+location.search+'#'+v)}catch(e){}setView(v);return}
   el=ev.target.closest('button');if(!el)return;
   if(el.hasAttribute('data-close')){closeModal();return}
+  if(el.id==='lprev'||el.id==='lnext'){S.logMonth=addMonths(S.logMonth||today().slice(0,7),el.id==='lprev'?-1:1);render();return}
   if(el.id==='mprev'){S.month=addMonths(S.month,-1);render();return}
   if(el.id==='mnext'){S.month=addMonths(S.month,1);render();return}
   if(el.id==='totoday'){setDay(today());return}
@@ -598,12 +684,13 @@ document.addEventListener('change',function(ev){
 var qT;
 document.addEventListener('input',function(ev){
   if(ev.target.id==='zoek'){S.q=ev.target.value;clearTimeout(qT);qT=setTimeout(render,200)}
+  if(ev.target.id==='lzoek'){S.lq=ev.target.value;clearTimeout(qT);qT=setTimeout(render,200)}
 });
 document.addEventListener('keydown',function(ev){
   if(ev.key==='Escape'&&modalOpen()){closeModal();return}
   if(ev.key!=='Enter')return;
   var el=ev.target;
-  if(el.id==='naam'||el.id==='zoek'){ev.preventDefault();el.blur();return}
+  if(el.id==='naam'||el.id==='zoek'||el.id==='lzoek'){ev.preventDefault();el.blur();return}
   if(modalOpen()&&el.tagName==='INPUT'&&el.type!=='checkbox'){ev.preventDefault();var b=$('#b-save')||$('#a-save')||$('#s-save');if(b)b.click()}
 });
 $('#modal').addEventListener('click',function(ev){if(ev.target===this)closeModal()});
@@ -612,7 +699,7 @@ window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(
 var lastDay=null;
 setInterval(function(){
   var td=today();if(lastDay&&lastDay!==td&&S.day===lastDay){S.day=td;S.month=td.slice(0,7)}lastDay=td;
-  if(S.view!=='werkwijze'&&!modalOpen()&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))render();
+  if(S.view!=='werkwijze'&&S.view!=='logboek'&&!modalOpen()&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||''))render();
 },60000);
 
 /* ---------- start ---------- */
@@ -620,6 +707,7 @@ function fail(t,p){$('#view').innerHTML='<div class="empty"><h3>'+esc(t)+'</h3><
 if(!P){fail('Deze pagina bestaat niet','Kies Parkeren in het menu.');$('.tabs').hidden=true;$('#where').hidden=true;return}
 document.body.setAttribute('data-page',KEY);document.body.setAttribute('data-loc',P.loc.toLowerCase());
 document.title=document.title.replace('Parkeren','Parkeren '+P.loc);
+if(MGMT){var tl=$('#tab-log');if(tl)tl.hidden=false}
 $('#where').textContent=P.loc+' · '+P.area;
 S.day=today();S.month=S.day.slice(0,7);lastDay=S.day;if(ls('sopLang')==='en')S.lang='en';
 var hv=location.hash.slice(1);if(VIEWS.indexOf(hv)>0)S.view=hv;
@@ -631,8 +719,8 @@ Promise.all([window.claude.use('db'),window.claude.use('downloads')]).then(funct
   S.db.doc('park/'+KEY).onSnapshot(function(s){S.cfg=s.exists?s.data():null;S.cfgLoaded=true;if(!s.exists)seed();render()});
   S.db.doc('park/'+KEY+'_werkwijze').onSnapshot(function(s){S.sop=s.exists?s.data():null;S.sopLoaded=true;if(S.view==='werkwijze')render()});
   S.db.collection('parklog').limit(1000).onSnapshot(function(qs){
-    var o={};qs.docs.forEach(function(d){if(d.id.indexOf(KEY+'_')===0)o[d.id]=d.data()});
-    S.logs=o;S.logsLoaded=true;render();
+    var o={},au={};qs.docs.forEach(function(d){if(d.id.indexOf(KEY+'_')===0)o[d.id]=d.data();else if(d.id.indexOf('log_'+KEY+'_')===0)au[d.id]=d.data()});
+    S.logs=o;S.audit=au;S.logsLoaded=true;render();
   });
 });
 })();

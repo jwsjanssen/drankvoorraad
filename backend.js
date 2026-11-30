@@ -6,6 +6,25 @@
    en voert de code van die plek in. De database controleert de code en geeft een sessiesleutel terug;
    lezen en schrijven kan alleen met die sleutel (functies voorraad_*), en de database geeft een afdeling
    alleen haar eigen documenten. window.DV_SESSION zegt aan de pagina's wie er is ingelogd. */
+/* Je naam blijft niet staan. Na vijf minuten zonder tik of toets wordt hij gewist, op elke pagina,
+   zodat een collega niet ongemerkt op jouw naam verder werkt. Wie daarna iets wil aftekenen of opslaan,
+   vult eerst zijn eigen naam in. De wachttijd staat hieronder (NAAM_MINUTEN). */
+(function(){
+'use strict';
+var NAAM_MINUTEN=5,LIMIT=NAAM_MINUTEN*60000,K='dv.naam',KA='dv.naamAt',last=0;
+function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function expire(){
+  if(!get(K)||Date.now()-(+get(KA)||0)<=LIMIT)return;
+  try{localStorage.removeItem(K)}catch(e){}
+  [].forEach.call(document.querySelectorAll('input[autocomplete="name"]'),function(f){if(document.activeElement!==f)f.value=''});
+}
+function touch(){var n=Date.now();if(n-last<5000)return;last=n;try{localStorage.setItem(KA,String(n))}catch(e){}}
+expire();
+/* eerst kijken of de naam verlopen is, dan pas telt deze tik als nieuwe activiteit */
+['pointerdown','keydown','input'].forEach(function(ev){document.addEventListener(ev,function(){expire();touch()},true)});
+setInterval(expire,15000);
+})();
+
 (function(){
 'use strict';
 var cfg=window.DV_CONFIG||{};

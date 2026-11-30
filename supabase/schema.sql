@@ -34,8 +34,10 @@ create index if not exists voorraad_docs_history_path_idx on public.voorraad_doc
 create or replace function public.voorraad_before_write() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  new.updated_at := now();
-  if tg_op = 'UPDATE' and old.data is distinct from new.data then
+  -- het logboek wordt in dezelfde transactie bijgeschreven als de wijziging zelf; met een eigen, later tijdstip
+  -- ziet ook degene die de wijziging deed het bij de volgende verversing
+  new.updated_at := case when new.path like 'parklog/log\_%' then clock_timestamp() else now() end;
+  if tg_op = 'UPDATE' and old.data is distinct from new.data and new.path not like 'parklog/log\_%' then
     if not exists (select 1 from public.voorraad_docs_history h
                    where h.path = old.path and h.saved_at > now() - interval '1 hour') then
       insert into public.voorraad_docs_history (path, data) values (old.path, old.data);
@@ -230,6 +232,7 @@ begin
   if not public.voorraad_mag(v_plek, p_path) then
     raise exception 'niet toegestaan voor deze afdeling' using errcode = '42501';
   end if;
+  perform set_config('kade.plek', v_plek, true);
   insert into public.voorraad_docs as d (path, data) values (p_path, p_data)
   on conflict (path) do update set data = excluded.data
   returning jsonb_build_object('data', d.data, 'updated_at', d.updated_at) into r;
@@ -246,6 +249,7 @@ begin
   if not public.voorraad_mag(v_plek, p_path) then
     raise exception 'niet toegestaan voor deze afdeling' using errcode = '42501';
   end if;
+  perform set_config('kade.plek', v_plek, true);
   update public.voorraad_docs d
      set data = public.voorraad_deep_merge(d.data, p_patch)
    where d.path = p_path
@@ -255,6 +259,72 @@ begin
   end if;
   return r;
 end $$;
+
+-- Logboek van parkeren. Bij elke wijziging in 'park/<plek>' en 'parklog/<plek>_...' legt de database zelf vast
+-- wat er veranderde (alleen de gewijzigde velden), wanneer, en via welke inlog. Het logboek staat in
+-- 'parklog/log_<plek>_<JJJJ-MM>': door voorraad_mag kan alleen management het lezen; een afdeling kan het niet
+-- lezen en niet wijzigen. Een fout in het logboek houdt het opslaan nooit tegen.
+--   e.<id> = {t, via, doc, s:'b'|'k'|'spots', id, nieuw, was:{...}, nu:{...}, snap:{...}}
+create or replace function public.voorraad_parklog() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_kind text := split_part(new.path, '/', 1);
+  v_doc  text := split_part(new.path, '/', 2);
+  v_plek text := split_part(split_part(new.path, '/', 2), '_', 1);
+  v_via  text := coalesce(nullif(current_setting('kade.plek', true), ''), 'database');
+  v_was0 jsonb := case when tg_op = 'UPDATE' then old.data else '{}'::jsonb end;
+  v_sec text; v_key text; v_old jsonb; v_new jsonb; v_was jsonb; v_nu jsonb; v_src jsonb;
+  v_e jsonb := '{}'::jsonb; v_n int := 0; v_path text; v_i int;
+  v_t  text := to_char(clock_timestamp() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_id text := to_char(clock_timestamp() at time zone 'utc', 'YYYYMMDDHH24MISSUS');
+begin
+  if v_kind not in ('park', 'parklog') or v_doc like 'log\_%' then return null; end if;
+  foreach v_sec in array (case when v_kind = 'park' then array['spots'] else array['b', 'k'] end) loop
+    for v_key in
+      select x.k from (
+        select jsonb_object_keys(case when jsonb_typeof(new.data -> v_sec) = 'object' then new.data -> v_sec else '{}'::jsonb end) as k
+        union
+        select jsonb_object_keys(case when jsonb_typeof(v_was0 -> v_sec) = 'object' then v_was0 -> v_sec else '{}'::jsonb end)) x
+    loop
+      v_old := nullif(v_was0 -> v_sec -> v_key, 'null'::jsonb);
+      v_new := nullif(new.data -> v_sec -> v_key, 'null'::jsonb);
+      if v_old is not distinct from v_new then continue; end if;
+      if jsonb_typeof(v_old) = 'object' and jsonb_typeof(v_new) = 'object' then
+        select coalesce(jsonb_object_agg(q.f, v_old -> q.f) filter (where nullif(v_old -> q.f, 'null'::jsonb) is not null), '{}'::jsonb),
+               coalesce(jsonb_object_agg(q.f, coalesce(v_new -> q.f, 'null'::jsonb)), '{}'::jsonb)
+          into v_was, v_nu
+          from (select jsonb_object_keys(v_old) as f union select jsonb_object_keys(v_new)) q
+         where nullif(v_old -> q.f, 'null'::jsonb) is distinct from nullif(v_new -> q.f, 'null'::jsonb);
+        -- alleen de naam of het tijdstip van de bewerker is anders: er is inhoudelijk niets gewijzigd
+        if (v_nu - 'editAt' - 'editBy') = '{}'::jsonb then continue; end if;
+      else
+        v_was := v_old; v_nu := v_new;
+      end if;
+      v_src := coalesce(v_new, v_old);
+      v_n := v_n + 1;
+      v_e := v_e || jsonb_build_object(v_id || lpad(v_n::text, 3, '0'),
+        jsonb_build_object('t', v_t, 'via', v_via, 'doc', v_doc, 's', v_sec, 'id', v_key, 'nieuw', v_old is null, 'was', v_was, 'nu', v_nu,
+          'snap', case when jsonb_typeof(v_src) = 'object' then
+                    (select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) from jsonb_each(v_src) e
+                      where e.key in ('name', 'spot', 'from', 'to', 'kind', 'nr', 'garage', 'by', 'editBy', 'goneBy', 'ok', 'missing'))
+                  else '{}'::jsonb end));
+    end loop;
+  end loop;
+  if v_n = 0 then return null; end if;
+  -- per maand een document; raakt het vol, dan gaat het verder in een volgend document
+  for v_i in 0..40 loop
+    v_path := 'parklog/log_' || v_plek || '_' || to_char(now() at time zone 'Europe/Amsterdam', 'YYYY-MM') || case when v_i > 0 then '-' || v_i else '' end;
+    exit when not exists (select 1 from public.voorraad_docs d where d.path = v_path and octet_length(d.data::text) > 250000);
+  end loop;
+  insert into public.voorraad_docs as d (path, data) values (v_path, jsonb_build_object('page', v_plek, 'e', v_e))
+  on conflict (path) do update set data = jsonb_set(d.data, '{e}', coalesce(d.data -> 'e', '{}'::jsonb) || v_e);
+  return null;
+exception when others then
+  return null;
+end $$;
+
+create or replace trigger voorraad_parklog after insert or update on public.voorraad_docs
+  for each row when (new.path like 'park%') execute function public.voorraad_parklog();
 
 revoke execute on function public.voorraad_code_instellen(text, text) from public, anon, authenticated;
 revoke execute on function public.voorraad_codehash_instellen(text, text) from public, anon, authenticated;
