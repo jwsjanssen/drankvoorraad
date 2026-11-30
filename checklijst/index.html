@@ -37,9 +37,14 @@ if(location.protocol==='http:'&&/(^|\.)kadehoreca\.nl$/.test(location.hostname))
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="../plekken.js"></script>
 <script src="../config.js"></script>
-<script>window.DV_PREFIXES=['check','checklog'];window.DV_TITLE='Checklijsten';</script>
+<script>
+/* de receptie krijgt hier ook de sleutelcontrole van de garage (sleutels.js); die heeft de parkeergegevens nodig */
+(function(){var k=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1],park=(window.DV_PLEKKEN||[]).some(function(p){return p.park&&p.key===k});
+window.DV_PREFIXES=['check','checklog'].concat(park?['park','parklog']:[]);window.DV_TITLE='Checklijsten'})();
+</script>
 <script src="../backend.js"></script>
 <script src="../checklijst.js"></script>
+<script src="../sleutels.js"></script>
 <script src="../menu.js"></script>
 </body>
 </html>
