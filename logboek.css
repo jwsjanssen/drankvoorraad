@@ -22,6 +22,8 @@
 .lb-to{display:flex;flex-wrap:wrap;gap:6px}
 .lb-chip{border:1px solid var(--control);background:var(--surface);color:var(--ink);border-radius:99px;padding:8px 14px;min-height:40px;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
 .lb-chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.lb-chip.ok[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
+.lb-chip.no[aria-pressed="true"]{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
 .lb-urgent{display:flex;align-items:center;gap:10px;min-height:42px;cursor:pointer}
 .lb-urgent input{width:22px;height:22px;flex:none;accent-color:var(--bad)}
 .lb-urgent small{color:var(--muted);font-size:12.5px}

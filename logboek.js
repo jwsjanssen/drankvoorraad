@@ -5,7 +5,8 @@
    Gegevens (zie backend.js):
      logboek/<plek>             instelling: {page, to:['<naam>',…]}  de namen bij "Gericht aan" (staan niet in de code)
      logboek/<plek>_<JJJJ-MM>   notities, in de maand van noteren:
-        {page, e:{<id>:{t,room,guest,text,action,to:[…],urgent,by,
+        {page, e:{<id>:{t,room,guest,text,action,dept,solved,to:[…],urgent,by,
+                        dept = afdeling waar het over gaat; solved = bij het noteren al opgelost (dan staat done er meteen)
                         f:{<id>:{t,by,text}}        aanvullingen
                         done:{at,by,note}           afgehandeld
                         reopen:{at,by,note}         weer opengezet (geldt als het na done ligt)
@@ -35,7 +36,8 @@ var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
 
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],
     MAAND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
-var S={db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',inline:null,to:[],root:null};
+var AFD=['Receptie','Kamers','Ontbijt','Restaurant','Algemeen'];
+var S={db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
 var toastT;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -60,8 +62,8 @@ function draftGet(){try{return JSON.parse(sessionStorage.getItem('dv.lbDraft')||
 function draftSet(o){try{if(o)sessionStorage.setItem('dv.lbDraft',JSON.stringify(o));else sessionStorage.removeItem('dv.lbDraft')}catch(e){}}
 function draftKeep(){
   var f=$('#lb-form');if(!f)return;
-  var o={room:$('#lb-room').value,guest:$('#lb-guest').value,text:$('#lb-text').value,action:$('#lb-action').value,to:S.to,urgent:$('#lb-urgent').checked};
-  draftSet(o.room||o.guest||o.text||o.action||o.to.length||o.urgent?o:null);
+  var o={room:$('#lb-room').value,guest:$('#lb-guest').value,text:$('#lb-text').value,action:$('#lb-action').value,to:S.to,urgent:$('#lb-urgent').checked,dept:S.dept,solved:S.solved};
+  draftSet(o.room||o.guest||o.text||o.action||o.to.length||o.urgent||o.dept||o.solved!==null?o:null);
 }
 
 /* ---------- formulier ---------- */
@@ -72,11 +74,16 @@ function toHtml(){
 }
 function formHtml(){
   var d=draftGet();S.to=Array.isArray(d.to)?d.to.filter(function(n){return names().indexOf(n)>=0}):[];
+  S.dept=AFD.indexOf(d.dept)>=0?d.dept:'';S.solved=typeof d.solved==='boolean'?d.solved:null;
   return '<form class="lb-form" id="lb-form" novalidate>'
     +'<div class="lb-row2"><div class="field"><label for="lb-room">Kamer</label><input class="input" id="lb-room" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="hotelgast" value="'+esc(d.room||'')+'"></div>'
     +'<div class="field"><label for="lb-guest">Naam gast</label><input class="input" id="lb-guest" autocomplete="off" maxlength="80" value="'+esc(d.guest||'')+'"></div></div>'
     +'<div class="field"><label for="lb-text">Probleem of opmerking</label><textarea class="input" id="lb-text" rows="3" maxlength="1500" placeholder="Wat is er gebeurd of gezegd?">'+esc(d.text||'')+'</textarea></div>'
-    +'<div class="field"><label for="lb-action">Actie die nodig is <small>leeg laten als er niets hoeft te gebeuren</small></label><textarea class="input" id="lb-action" rows="2" maxlength="600" placeholder="Wat moet er nog gebeuren?">'+esc(d.action||'')+'</textarea></div>'
+    +'<div class="field"><label for="lb-action">Actie die nodig is of nodig is geweest</label><textarea class="input" id="lb-action" rows="2" maxlength="600" placeholder="Wat moet er nog gebeuren, of wat heb je al gedaan?">'+esc(d.action||'')+'</textarea></div>'
+    +'<div class="field"><span class="lb-lab" id="lb-sol-l">Is het opgelost?</span><div class="lb-to" role="group" aria-labelledby="lb-sol-l">'
+      +'<button type="button" class="lb-chip ok" data-solved="ja" aria-pressed="'+(S.solved===true)+'">Ja, opgelost</button><button type="button" class="lb-chip no" data-solved="nee" aria-pressed="'+(S.solved===false)+'">Nee, nog open</button></div></div>'
+    +'<div class="field"><span class="lb-lab" id="lb-dept-l">Afdeling</span><div class="lb-to" role="group" aria-labelledby="lb-dept-l">'
+      +AFD.map(function(a){return '<button type="button" class="lb-chip" data-dept="'+a+'" aria-pressed="'+(S.dept===a)+'">'+a+'</button>'}).join('')+'</div></div>'
     +'<div id="lb-tobox">'+toHtml()+'</div>'
     +'<label class="lb-urgent"><input type="checkbox" id="lb-urgent"'+(d.urgent?' checked':'')+'><span><b>Dringend</b> <small>moet vandaag nog worden opgepakt</small></span></label>'
     +'<div class="field"><label for="lb-naam">Je naam</label><input class="input" id="lb-naam" autocomplete="name" maxlength="60" value="'+esc((ls('naam')||'').trim())+'"></div>'
@@ -88,14 +95,17 @@ function msg(t){var m=$('#lb-msg');if(m)m.textContent=t}
 function saveNew(){
   var text=$('#lb-text').value.trim(),nf=$('#lb-naam'),nm=nf.value.trim(),btn=$('#lb-save');
   if(!text){msg('Vul in wat het probleem of de opmerking is.');$('#lb-text').focus();return}
+  if(S.solved===null){msg('Kies of het is opgelost.');return}
+  if(!S.dept){msg('Kies de afdeling.');return}
   if(!nm){msg('Vul je naam in.');nf.focus();return}
   ls('naam',nm);
-  var now=new Date(),id=newId(),e={},rec={t:now.toISOString(),room:$('#lb-room').value.trim(),guest:$('#lb-guest').value.trim(),text:text,action:$('#lb-action').value.trim(),to:S.to.slice(),urgent:$('#lb-urgent').checked,by:nm};
+  var now=new Date(),id=newId(),e={},rec={t:now.toISOString(),dept:S.dept,solved:S.solved,room:$('#lb-room').value.trim(),guest:$('#lb-guest').value.trim(),text:text,action:$('#lb-action').value.trim(),to:S.to.slice(),urgent:$('#lb-urgent').checked&&!S.solved,by:nm};
+  if(S.solved)rec.done={at:rec.t,by:nm,note:''};
   e[id]=rec;
   var path='logboek/'+KEY+'_'+ymd(now).slice(0,7),patch={page:KEY,e:e};
   btn.disabled=true;btn.textContent='Opslaan…';msg('');
   S.db.doc(path).get().then(function(s){return s.exists?S.db.doc(path).update(patch):S.db.doc(path).set(patch)}).then(function(){
-    draftSet(null);S.to=[];
+    draftSet(null);S.to=[];S.dept='';S.solved=null;
     var box=$('#lb-formbox');if(box)box.innerHTML=formHtml();
     if(PAGE){S.formOpen=false;syncForm()}
     toast('Genoteerd in het logboek.');renderList(true);
@@ -105,13 +115,14 @@ function saveNew(){
 /* ---------- notities tonen ---------- */
 function match(x){
   if(S.who&&x.to.indexOf(S.who)<0)return false;
+  if(S.fdept&&x.dept!==S.fdept)return false;
   if(!S.q)return true;
   var q=S.q.toLowerCase();
-  return [x.room,x.guest,x.text,x.action,x.by,x.to.join(' ')].concat(x.f.map(function(f){return f.text+' '+f.by})).join(' ').toLowerCase().indexOf(q)>=0;
+  return [x.room,x.guest,x.text,x.action,x.by,x.dept,x.to.join(' ')].concat(x.f.map(function(f){return f.text+' '+f.by})).join(' ').toLowerCase().indexOf(q)>=0;
 }
 function inlineHtml(x){
-  var k=S.inline.kind,lab={done:'Wat is er gedaan? <small>optioneel</small>',f:'Aanvulling',reopen:'Waarom staat dit weer open? <small>optioneel</small>',del:'Reden van verwijderen <small>optioneel</small>'}[k];
-  var go={done:'Afgehandeld',f:'Aanvulling opslaan',reopen:'Weer openzetten',del:'Verwijderen'}[k];
+  var k=S.inline.kind,lab={done:'Hoe is het opgelost? <small>optioneel</small>',f:'Aanvulling',reopen:'Waarom staat dit weer open? <small>optioneel</small>',del:'Reden van verwijderen <small>optioneel</small>'}[k];
+  var go={done:'Opgelost',f:'Aanvulling opslaan',reopen:'Weer openzetten',del:'Verwijderen'}[k];
   return '<div class="lb-inline"><div class="field"><label for="lb-i-text">'+lab+'</label><textarea class="input" id="lb-i-text" rows="2" maxlength="800"></textarea></div>'
     +'<div class="field"><label for="lb-i-naam">Je naam</label><input class="input" id="lb-i-naam" autocomplete="name" maxlength="60" value="'+esc((ls('naam')||'').trim())+'"></div>'
     +'<p class="gate-msg" id="lb-i-msg" role="alert" style="min-height:0"></p>'
@@ -119,20 +130,20 @@ function inlineHtml(x){
 }
 function entryHtml(x,metDag){
   var who=[x.room?'Kamer '+x.room:'',x.guest].filter(Boolean).join(' · ');
-  var pills=(x.open&&x.urgent?'<span class="pill bad">Dringend</span>':'')+(x.open?'<span class="pill warn">Actie open</span>':x.done?'<span class="pill good">Afgehandeld</span>':'')
-    +(x.to.length?'<span class="pill">Voor '+esc(x.to.join(', '))+'</span>':'');
+  var pills=(x.open&&x.urgent?'<span class="pill bad">Dringend</span>':'')+(x.open?'<span class="pill warn">Nog open</span>':x.done?'<span class="pill good">Opgelost</span>':'')
+    +(x.dept?'<span class="pill">'+esc(x.dept)+'</span>':'')+(x.to.length?'<span class="pill">Voor '+esc(x.to.join(', '))+'</span>':'');
   var h='<article class="lb-e'+(x.open?(x.urgent?' urgent':' open'):x.done?' done':'')+'" data-id="'+esc(x.id)+'" data-doc="'+esc(x.doc)+'">'
     +'<div class="lb-top"><b class="lb-time">'+esc(metDag?dagTijd(x.t):tijd(x.t))+'</b>'+(who?'<span class="lb-who">'+esc(who)+'</span>':'')+'<span class="lb-pills">'+pills+'</span></div>'
     +'<p class="lb-text">'+esc(x.text)+'</p>'
-    +(x.action?'<p class="lb-act"><b>Actie nodig:</b> '+esc(x.action)+'</p>':'')
+    +(x.action?'<p class="lb-act"><b>Actie:</b> '+esc(x.action)+'</p>':'')
     +'<p class="lb-meta">Genoteerd door '+esc(x.by||'onbekend')+'</p>';
   x.f.forEach(function(f){h+='<p class="lb-f"><b>'+esc(dagTijd(f.t)+' · '+f.by)+':</b> '+esc(f.text)+'</p>'});
-  if(x.done)h+='<p class="lb-f lb-ok"><b>Afgehandeld door '+esc(x.done.by||'onbekend')+' op '+esc(dagTijd(x.done.at))+(x.done.note?':':'')+'</b> '+esc(x.done.note||'')+'</p>';
+  if(x.done)h+='<p class="lb-f lb-ok"><b>'+(x.done.at===x.t?'Bij het noteren al opgelost':'Opgelost door '+esc(x.done.by||'onbekend')+' op '+esc(dagTijd(x.done.at)))+(x.done.note?':':'')+'</b> '+esc(x.done.note||'')+'</p>';
   else if(x.reopen&&x.reopen.at)h+='<p class="lb-f"><b>Weer opengezet door '+esc(x.reopen.by||'onbekend')+' op '+esc(dagTijd(x.reopen.at))+(x.reopen.note?':':'')+'</b> '+esc(x.reopen.note||'')+'</p>';
   if(S.inline&&S.inline.id===x.id)h+=inlineHtml(x);
-  else h+='<div class="lb-btns">'+(x.open?'<button type="button" class="btn" data-act="done">Afgehandeld</button>':'')
+  else h+='<div class="lb-btns">'+(x.open?'<button type="button" class="btn" data-act="done">Opgelost</button>':'')
     +'<button type="button" class="btn ghost" data-act="f">Aanvulling</button>'
-    +(x.done&&x.action?'<button type="button" class="btn ghost" data-act="reopen">Weer openzetten</button>':'')
+    +(x.done?'<button type="button" class="btn ghost" data-act="reopen">Weer openzetten</button>':'')
     +(MGMT?'<button type="button" class="btn ghost" data-act="del">Verwijderen</button>':'')+'</div>';
   return h+'</article>';
 }
@@ -149,7 +160,7 @@ function listHtml(){
   if(!PAGE){
     var day=new Date(Date.now()-864e5).toISOString(),rest=es.filter(function(x){return !x.open&&x.t>=day});
     if(!open.length&&!rest.length)return '<p class="muted">Er staat niets open en er is de laatste 24 uur niets genoteerd.</p>';
-    if(open.length)h+='<h3 class="lb-day">Actie nodig · '+open.length+'</h3>'+open.map(function(x){return entryHtml(x,true)}).join('');
+    if(open.length)h+='<h3 class="lb-day">Nog open · '+open.length+'</h3>'+open.map(function(x){return entryHtml(x,true)}).join('');
     if(rest.length)h+='<h3 class="lb-day">Laatste 24 uur</h3>'+rest.map(function(x){return entryHtml(x,true)}).join('');
     return h;
   }
@@ -158,10 +169,10 @@ function listHtml(){
     h='<div class="lb-month"><button type="button" class="btn" data-m="-1" aria-label="Vorige maand">‹</button><b>'+MAAND[+a[1]-1]+' '+a[0]+'</b><button type="button" class="btn" data-m="1" aria-label="Volgende maand">›</button></div>';
     return h+(inM.length?byDay(inM):'<p class="muted">Geen notities in deze maand'+(S.q||S.who?' die bij je zoekopdracht passen':'')+'.</p>');
   }
-  if(S.filter==='open')return open.length?open.map(function(x){return entryHtml(x,true)}).join(''):'<div class="note good">Er staan geen acties open.</div>';
+  if(S.filter==='open')return open.length?open.map(function(x){return entryHtml(x,true)}).join(''):'<div class="note good">Er staat niets open.</div>';
   var fresh=es.filter(function(x){return !x.open&&x.t>=since});
-  h='<div class="note '+(open.some(function(x){return x.urgent})?'bad':open.length?'warn':'good')+'" role="status"><b>'+(open.length?open.length+(open.length===1?' actie staat':' acties staan')+' open':'Er staan geen acties open')+'.</b> Sinds gisteren 07:00 '+(es.filter(function(x){return x.t>=since}).length)+' genoteerd.</div>';
-  if(open.length)h+='<h3 class="lb-day">Actie nodig · '+open.length+'</h3>'+open.map(function(x){return entryHtml(x,true)}).join('');
+  h='<div class="note '+(open.some(function(x){return x.urgent})?'bad':open.length?'warn':'good')+'" role="status"><b>'+(open.length?open.length+(open.length===1?' punt staat':' punten staan')+' nog open':'Er staat niets open')+'.</b> Sinds gisteren 07:00 '+(es.filter(function(x){return x.t>=since}).length)+' genoteerd.</div>';
+  if(open.length)h+='<h3 class="lb-day">Nog open · '+open.length+'</h3>'+open.map(function(x){return entryHtml(x,true)}).join('');
   h+='<h3 class="lb-day">Overige notities sinds gisteren 07:00</h3>'+(fresh.length?fresh.map(function(x){return entryHtml(x,true)}).join(''):'<p class="muted">Geen andere notities.</p>');
   return h;
 }
@@ -190,7 +201,7 @@ function inlineSave(btn){
   var e={};e[x.id]=p;btn.disabled=true;
   S.db.doc('logboek/'+x.doc).update({e:e}).then(function(){
     S.inline=null;renderList(true);
-    toast({done:'Afgehandeld.',reopen:'Staat weer open.',del:'Notitie verwijderd.',f:'Aanvulling opgeslagen.'}[k]);
+    toast({done:'Opgelost.',reopen:'Staat weer open.',del:'Notitie verwijderd.',f:'Aanvulling opgeslagen.'}[k]);
   },function(){btn.disabled=false;m.textContent='Opslaan lukt niet. Controleer je internetverbinding en probeer het opnieuw.'});
 }
 
@@ -200,6 +211,10 @@ function onClick(ev){
   if(el.hasAttribute('data-to')){
     var n=el.getAttribute('data-to'),i=S.to.indexOf(n);if(i>=0)S.to.splice(i,1);else S.to.push(n);
     el.setAttribute('aria-pressed',String(i<0));draftKeep();return;
+  }
+  if(el.hasAttribute('data-dept')||el.hasAttribute('data-solved')){
+    if(el.hasAttribute('data-dept'))S.dept=el.getAttribute('data-dept');else S.solved=el.getAttribute('data-solved')==='ja';
+    [].forEach.call(el.parentNode.children,function(b){b.setAttribute('aria-pressed',String(b===el))});msg('');draftKeep();return;
   }
   var act=el.getAttribute('data-act');
   if(act==='cancel'){S.inline=null;renderList(true);return}
@@ -228,6 +243,7 @@ function bind(){
   });
   S.root.addEventListener('change',function(ev){
     if(ev.target.id==='lb-who'){S.who=ev.target.value;renderList(true)}
+    else if(ev.target.id==='lb-dept'){S.fdept=ev.target.value;renderList(true)}
     else if(ev.target.id==='lb-urgent')draftKeep();
   });
 }
@@ -248,12 +264,13 @@ function syncForm(){
 }
 function buildPage(){
   S.root=view;
-  var d=draftGet();S.formOpen=!!(d.text||d.action||d.room||d.guest);
-  view.innerHTML='<section class="stack lb-page"><div class="lb-head"><div><h2>Logboek</h2><span class="muted">Belangrijke opmerkingen van gasten en collega\'s, met de actie die nodig is.</span></div>'
+  var d=draftGet();S.formOpen=!!(d.text||d.action||d.room||d.guest||d.dept||typeof d.solved==='boolean');
+  view.innerHTML='<section class="stack lb-page"><div class="lb-head"><div><h2>Logboek</h2><span class="muted">Belangrijke opmerkingen van gasten en collega\'s, met de actie en of het is opgelost.</span></div>'
     +'<button type="button" class="btn primary" id="lb-new" aria-controls="lb-formbox">Nieuwe notitie</button></div>'
     +'<div class="card" id="lb-formbox" hidden>'+formHtml()+'</div>'
-    +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="true">Ochtendoverzicht</button><button type="button" data-f="open" aria-pressed="false">Open acties</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
+    +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="true">Ochtendoverzicht</button><button type="button" data-f="open" aria-pressed="false">Nog open</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
     +'<select class="input" id="lb-who" aria-label="Gericht aan" hidden>'+whoHtml()+'</select>'
+    +'<select class="input" id="lb-dept" aria-label="Afdeling"><option value="">Afdeling: alle</option>'+AFD.map(function(a){return '<option>'+a+'</option>'}).join('')+'</select>'
     +'<input class="input" id="lb-q" type="search" placeholder="Zoek op kamer, naam of tekst" aria-label="Zoeken in het logboek">'
     +'<button type="button" class="btn" id="lb-print">Afdrukken</button></div>'
     +'<div id="lb-list" class="lb-list"></div></section>';

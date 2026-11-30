@@ -191,10 +191,10 @@ function tempCard(s){
 /* logboek (zie logboek.js; rekenregels in plekken.js) */
 function logCard(p){
   var g=window.DV_LOGBOEK.state(D.logboek,p.key,new Date()),L=[];
-  if(g.urgent)L.push(['Dringende acties',pill('bad',g.urgent+' dringend')]);
-  L.push(['Acties uit het logboek',g.open?pill('warn',g.open+' open'):pill('good','Niets open')]);
+  if(g.urgent)L.push(['Dringend',pill('bad',g.urgent+' dringend')]);
+  L.push(['Nog niet opgelost',g.open?pill('warn',g.open+' open'):pill('good','Niets open')]);
   L.push(['Genoteerd sinds gisteren 07:00',pill('',n(g.fresh,'notitie','notities'))]);
-  return card('logboek/?p='+p.key,'Logboek','Opmerkingen van gasten en collega\'s',g.urgent?'bad':g.open?'warn':'',g.urgent?pill('bad',n(g.open,'actie','acties')+' open'):g.open?pill('warn',n(g.open,'actie','acties')+' open'):pill('good','Bij'),L);
+  return card('logboek/?p='+p.key,'Logboek','Opmerkingen van gasten en collega\'s',g.urgent?'bad':g.open?'warn':'',g.urgent?pill('bad',n(g.open,'punt','punten')+' open'):g.open?pill('warn',n(g.open,'punt','punten')+' open'):pill('good','Bij'),L);
 }
 function renderPlek(p){
   var s=summary(p),td=today();
