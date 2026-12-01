@@ -2,11 +2,12 @@
    Een plek toevoegen: hier een regel erbij. temp:true = er is ook een temperatuurpagina (map <key>/);
    haccp:true = er zijn HACCP-registraties (leveringen, kerntemperaturen, terugkoelen, frituur);
    park:true = hier worden de parkeerplekken beheerd;
-   log:true = deze plek heeft een logboek (logboek.js). */
+   log:true = deze plek heeft een logboek (logboek.js);
+   kamers:true = kamercontrole en kamerborg (kamers.js). */
 window.DV_PLEKKEN=[
   {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true},
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true},
-  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true},
+  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping'},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true},
   {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true}
@@ -76,6 +77,78 @@ window.DV_LOGBOEK={
     return {open:es.filter(function(x){return x.open}).length,urgent:es.filter(function(x){return x.open&&x.urgent}).length,fresh:es.filter(function(x){return x.t>=s}).length};
   }
 };
+/* Kamercontrole en kamerborg (kamers.js), voor een plek met kamers:true:
+     kamer/<plek>               instelling {page, doel}   doel = aantal kamers per dag (standaard 5)
+     kamer/<plek>_kc-<JJJJ-MM>  controles {c:{<id>:{t,day,room,hk,by,s:{<punt>:1-5},yn:{<punt>:true|false},note,gone,goneBy,goneNote}}}
+     kamer/<plek>_kb-<JJJJ>     kamerborg, in het jaar van aankomst
+                                {d:{<id>:{t,room,name,from,to,amount,by,note,edit:{at,by},back:{at,by,amount,note},gone,goneBy,goneNote}}}
+   De punten van de scorekaart staan hieronder; de tekst van elk punt wordt ook bij de controle bewaard,
+   zodat oude controles goed blijven als een punt later anders heet. */
+window.DV_KAMERS={
+  GROEPEN:[
+    {name:'Kamer',items:[
+      {k:'vloer',text:'Vloer gestofzuigd en gedweild, ook onder het bed'},
+      {k:'bed',text:'Bed netjes opgemaakt en recht'},
+      {k:'nachtkast',text:'Nachtkastjes recht, zonder vingerafdrukken of stof'},
+      {k:'stof',text:'Geen stof op oppervlakken (kasten, plinten, bureau)'},
+      {k:'ramen',text:'Ramen en spiegels schoon, zonder vlekken'},
+      {k:'prullenbak',text:'Prullenbakken leeg en met een zakje'},
+      {k:'kopjes',text:'Kopjes en glazen schoon, set bijgevuld'},
+      {k:'geur',text:'Geur en frisheid van de kamer'}]},
+    {name:'Badkamer',items:[
+      {k:'badkamer',text:'Badkamer hygiënisch (wastafel, douche, wc)'},
+      {k:'spiegel',text:'Spiegel streep- en vingervrij'},
+      {k:'handdoek',text:'4 handdoeken schoon en juist gevouwen, 1 badmat juist gerold'},
+      {k:'wcpapier',text:'Toiletpapier bijgevuld en netjes'}]},
+    {name:'Totaal',items:[
+      {k:'totaal',text:'Totale indruk en hospitality-gevoel'}]}
+  ],
+  JANEE:[
+    {k:'airco',text:'Airco werkt en afstandsbediening is aanwezig'},
+    {k:'licht',text:'Verlichting werkt correct'},
+    {k:'tv',text:'Tv werkt en afstandsbediening is aanwezig'}
+  ],
+  LABELS:['','Slecht','Matig','Redelijk','Goed','Perfect'],
+  punten:function(){return [].concat.apply([],this.GROEPEN.map(function(g){return g.items}))},
+  doel:function(cfg){var n=cfg&&cfg.doel;return typeof n==='number'&&n>0?n:5},
+  /* gemiddelde van de scores; "let op" = een punt met 1 of 2, of iets dat niet werkt */
+  checks:function(docs,K){
+    var out=[];
+    Object.keys(docs||{}).forEach(function(id){
+      if(id.indexOf(K+'_kc-')!==0)return;
+      var c=(docs[id]||{}).c||{};
+      Object.keys(c).forEach(function(k){
+        var x=c[k];if(!x||x.gone||!x.t||!x.day)return;
+        var s=x.s||{},yn=x.yn||{},ks=Object.keys(s).filter(function(p){return typeof s[p]==='number'}),sum=0;
+        ks.forEach(function(p){sum+=s[p]});
+        out.push({id:k,doc:id,t:x.t,day:x.day,room:x.room||'',hk:x.hk||'',by:x.by||'',note:x.note||'',s:s,yn:yn,txt:x.txt||{},
+          avg:ks.length?sum/ks.length:null,low:ks.filter(function(p){return s[p]<=2}),nee:Object.keys(yn).filter(function(p){return yn[p]===false})});
+      });
+    });
+    return out.sort(function(a,b){return a.t<b.t?1:a.t>b.t?-1:0});
+  },
+  grade:function(avg){return avg==null?['','—']:avg>=4?['good','Goed']:avg>=3?['warn','Matig']:['bad','Onvoldoende']},
+  borgen:function(docs,K){
+    var out=[];
+    Object.keys(docs||{}).forEach(function(id){
+      if(id.indexOf(K+'_kb-')!==0)return;
+      var d=(docs[id]||{}).d||{};
+      Object.keys(d).forEach(function(k){
+        var x=d[k];if(!x||x.gone||!x.t)return;
+        out.push({id:k,doc:id,t:x.t,room:x.room||'',name:x.name||'',from:x.from||'',to:x.to||'',amount:typeof x.amount==='number'?x.amount:0,by:x.by||'',note:x.note||'',edit:x.edit||null,back:x.back&&x.back.at?x.back:null});
+      });
+    });
+    return out;
+  },
+  state:function(D,K,now){
+    var d=now||new Date(),td=ymd(d),cs=this.checks(D,K).filter(function(c){return c.day===td});
+    var open=this.borgen(D,K).filter(function(b){return !b.back}),sum=0;
+    open.forEach(function(b){sum+=b.amount});
+    return {doel:this.doel(D[K]),today:cs.length,low:cs.filter(function(c){return c.low.length||c.nee.length}).length,
+      borg:open.length,sum:sum,dep:open.filter(function(b){return b.to===td}).length,late:open.filter(function(b){return b.to&&b.to<td}).length};
+  }
+};
+
 /* Sleutelcontrole van de garage (sleutels.js): per dienst, in het uur voor de dienstwissel.
    parklog/<plek>_sl-<JJJJ> {k:{<JJJJ-MM-DDTHH>:{ok,missing,note,at,by}}}, HH = het beginuur van de controle */
 function mk(day,h){return {day:day,h:h,key:day+'T'+p2(h),label:p2(h)+':00–'+p2(h+1)+':00'}}
