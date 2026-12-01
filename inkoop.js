@@ -220,7 +220,7 @@ function render(soft){
 }
 function invHead(inv,extra){
   var v=inv.v;
-  return '<span class="ititle"><b>'+esc(v.sup||'Onbekende leverancier')+'</b>'+(v.kind==='c'?' <span class="pill warn">creditnota</span>':'')
+  return '<span class="ititle"><b'+(v.sup?' translate="no"':'')+'>'+esc(v.sup||'Onbekende leverancier')+'</b>'+(v.kind==='c'?' <span class="pill warn">creditnota</span>':'')
     +'<span class="isub">'+esc([v.no?'nr. '+v.no:'',dateLabel(v.date||v.sent),v.cust?v.cust.split(/\s{2,}|,/)[0].slice(0,40):''].filter(Boolean).join(' · '))+'</span>'
     +(extra?'<span class="isub">'+extra+'</span>':'')+'</span>'
     +'<span class="itotal num">'+(typeof v.total==='number'?eur(v.total):'')+'</span>';
@@ -229,20 +229,20 @@ function lineHtml(inv,x,ro){
   var l=x.l,loc=inv.loc,d=ro?{r:l.r,pid:l.pid,f:l.f}:decide(inv,l),it=items(loc),pill,name,sub='';
   var qty=typeof l.q==='number'?num(l.q)+' × ':'',fact=esc(l.d||'')+(l.a?' · art. '+esc(l.a):'')+([l.p,l.c].filter(Boolean).length?' · '+esc([l.p,l.c].filter(Boolean).join(' '))+'':'');
   var money=(typeof l.e==='number'?qty+eur(l.e):'')+(typeof l.n==='number'?' = '+eur(l.n):'');
-  if(d.r==='skip'){pill='<span class="pill">Geen voorraad</span>';name=esc(sentence(l.d))}
+  if(d.r==='skip'){pill='<span class="pill">Geen voorraad</span>';name='<span translate="no">'+esc(sentence(l.d))+'</span>'}
   else if(d.r==='link'&&it[d.pid]){
     var p=it[d.pid],c=unitCost(l,d.f),ch=c!=null&&typeof p.price==='number'&&Math.abs(c-p.price)>0.004;
-    pill='<span class="pill good">Bekend</span>';name=esc(p.name)+' <span class="muted">'+esc(p.unit||'')+'</span>';
+    pill='<span class="pill good">Bekend</span>';name='<span translate="no">'+esc(p.name)+'</span> <span class="muted" translate="no">'+esc(p.unit||'')+'</span>';
     sub=ro?'':(c==null?'Geen prijs op deze regel':('Prijs per '+esc(p.unit||'stuk')+': '+eur(c)+(ch?' <span class="'+(odd(p.price,c)?'ibad':'iwarn')+'">(was '+eur(p.price)+(odd(p.price,c)?', controleer de eenheid':'')+')</span>':'')));
-  }else if(d.r==='link'){pill='<span class="pill">Product verwijderd</span>';name=esc(sentence(l.d))}
+  }else if(d.r==='link'){pill='<span class="pill">Product verwijderd</span>';name='<span translate="no">'+esc(sentence(l.d))+'</span>'}
   else{
     var sg=d.sg||proposal(inv,l),c2=unitCost(l,sg.f);
-    pill='<span class="pill warn">Nieuw</span>';name=esc(sg.name)+' <span class="muted">'+esc(sg.unit)+'</span>';
+    pill='<span class="pill warn">Nieuw</span>';name='<span translate="no">'+esc(sg.name)+'</span> <span class="muted" translate="no">'+esc(sg.unit)+'</span>';
     sub=esc(deptLabel(sg.dept))+' · '+esc(sg.cat)+(c2!=null?' · '+eur(c2)+' per '+esc(sg.unit):'')+(sg.count===false?' · telt niet mee':'');
   }
   return '<li class="iline">'+(ro?'<div class="imain">':'<button type="button" class="imain" data-line="'+esc(x.id)+'" data-fid="'+esc(inv.fid)+'">')
     +'<span class="iname">'+pill+' '+name+'</span>'+(sub?'<span class="isub2">'+sub+'</span>':'')
-    +'<span class="ifact">'+fact+(money?' · <span class="num">'+money+'</span>':'')+'</span>'
+    +'<span class="ifact" translate="no">'+fact+(money?' · <span class="num">'+money+'</span>':'')+'</span>'
     +(ro?'</div>':'</button><span class="chev" aria-hidden="true">›</span>')+'</li>';
 }
 function invCard(inv,ro){
@@ -295,7 +295,7 @@ function viewOther(){
   var all=invoices().filter(function(x){return x.loc===S.loc&&isOther(x)}).reverse();
   var d=all.filter(function(x){return x.v.kind!=='x'}),xl=all.filter(function(x){return x.v.kind==='x'});
   var h='<section class="stack"><div><h2>Overig · '+esc(LOCS[S.loc])+'</h2><span class="muted">Wat niet in de voorraad komt</span></div>';
-  function rows(list,btn){return '<ul class="rows">'+list.map(function(inv){var v=inv.v;return '<li class="orow"><span class="ititle"><b>'+esc(v.sup||v.subj||'Onbekend')+'</b><span class="isub">'+esc([v.no?'nr. '+v.no:'',dateLabel(v.date||v.sent),v.subj&&!v.no?v.subj:''].filter(Boolean).join(' · '))+'</span></span><span class="itotal num">'+(typeof v.total==='number'?eur(v.total):'')+'</span>'+(btn?'<button class="btn" data-review="'+esc(inv.fid)+'">Toch beoordelen</button>':'')+'</li>'}).join('')+'</ul>'}
+  function rows(list,btn){return '<ul class="rows">'+list.map(function(inv){var v=inv.v;return '<li class="orow"><span class="ititle"><b'+(v.sup||v.subj?' translate="no"':'')+'>'+esc(v.sup||v.subj||'Onbekend')+'</b><span class="isub">'+esc([v.no?'nr. '+v.no:'',dateLabel(v.date||v.sent),v.subj&&!v.no?v.subj:''].filter(Boolean).join(' · '))+'</span></span><span class="itotal num">'+(typeof v.total==='number'?eur(v.total):'')+'</span>'+(btn?'<button class="btn" data-review="'+esc(inv.fid)+'">Toch beoordelen</button>':'')+'</li>'}).join('')+'</ul>'}
   if(xl.length)h+='<h3>Niet te lezen ('+xl.length+')</h3><p class="muted" style="max-width:65ch">Scans en foto\'s van kassabonnen waar de ronde geen regels uit kon halen. Staat er iets op dat in de voorraad hoort, voeg het product dan met de hand toe bij Voorraad › Producten.</p>'+rows(xl,false);
   if(d.length)h+='<h3>Diensten en overgeslagen facturen ('+d.length+')</h3><p class="muted" style="max-width:65ch">Schoonmaak, linnen, software, energie en dergelijke: geen producten voor de voorraad.</p>'+rows(d,true);
   if(!all.length)h+='<div class="card empty"><h3>Niets</h3><p>Hier komen diensten en onleesbare bonnen te staan.</p></div>';
@@ -333,7 +333,7 @@ function pickList(){
   var el=$('#l-list');if(!el||!S.edit)return;var inv=findInv(S.edit.fid);if(!inv)return;
   var it=items(inv.loc),q=S.pq.trim().toLowerCase(),a=Object.keys(it).map(function(id){return {id:id,p:it[id]}}).filter(function(x){return x.p&&x.p.active!==false&&(!q||(x.p.name+' '+(x.p.unit||'')+' '+(x.p.sup||'')+' '+(x.p.cat||'')).toLowerCase().indexOf(q)>=0)});
   a.sort(function(x,y){return (x.id===S.edit.pid?-1:0)-(y.id===S.edit.pid?-1:0)||String(x.p.name).localeCompare(String(y.p.name),'nl')});
-  el.innerHTML=a.length?a.slice(0,40).map(function(x){return '<button type="button" class="pick" data-pick="'+esc(x.id)+'" aria-pressed="'+(x.id===S.edit.pid)+'"><b>'+esc(x.p.name)+'</b><span class="muted">'+esc([x.p.unit,deptLabel(x.p.dept||'bar'),x.p.sup].filter(Boolean).join(' · '))+'</span></button>'}).join('')+(a.length>40?'<p class="muted" style="font-size:13px">Meer dan 40 producten: typ om te zoeken.</p>':''):'<p class="muted">Geen product gevonden.</p>';
+  el.innerHTML=a.length?a.slice(0,40).map(function(x){return '<button type="button" class="pick" data-pick="'+esc(x.id)+'" aria-pressed="'+(x.id===S.edit.pid)+'"><b translate="no">'+esc(x.p.name)+'</b><span class="muted">'+esc([x.p.unit,deptLabel(x.p.dept||'bar'),x.p.sup].filter(Boolean).join(' · '))+'</span></button>'}).join('')+(a.length>40?'<p class="muted" style="font-size:13px">Meer dan 40 producten: typ om te zoeken.</p>':''):'<p class="muted">Geen product gevonden.</p>';
 }
 function costHint(){
   var el=$('#l-cost');if(!el||!S.edit)return;var inv=findInv(S.edit.fid);if(!inv)return;var l=inv.v.L[S.edit.lid],f=parseNum($('#l-fval').value);

@@ -134,7 +134,7 @@ function entryHtml(x,metDag){
     +(x.dept?'<span class="pill">'+esc(x.dept)+'</span>':'')+(x.to.length?'<span class="pill">Voor '+esc(x.to.join(', '))+'</span>':'');
   var h='<article class="lb-e'+(x.open?(x.urgent?' urgent':' open'):x.done?' done':'')+'" data-id="'+esc(x.id)+'" data-doc="'+esc(x.doc)+'">'
     +'<div class="lb-top"><b class="lb-time">'+esc(metDag?dagTijd(x.t):tijd(x.t))+'</b>'+(who?'<span class="lb-who">'+esc(who)+'</span>':'')+'<span class="lb-pills">'+pills+'</span></div>'
-    +'<p class="lb-text">'+esc(x.text)+'</p>'
+    +'<p class="lb-text" translate="no">'+esc(x.text)+'</p>'
     +(x.action?'<p class="lb-act"><b>Actie:</b> '+esc(x.action)+'</p>':'')
     +'<p class="lb-meta">Genoteerd door '+esc(x.by||'onbekend')+'</p>';
   x.f.forEach(function(f){h+='<p class="lb-f"><b>'+esc(dagTijd(f.t)+' · '+f.by)+':</b> '+esc(f.text)+'</p>'});

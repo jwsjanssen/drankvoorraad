@@ -12,6 +12,7 @@ if(location.protocol==='http:'&&/(^|\.)kadehoreca\.nl$/.test(location.hostname))
 <meta name="apple-mobile-web-app-title" content="Voorraad">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230E5A6E'/%3E%3Cpath d='M27 10h10v10l7 10v22a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4V30l7-10z' fill='%23fff'/%3E%3C/svg%3E">
 <title>Voorraad FLOATS &amp; ALTSTADT</title>
+<script src="../i18n.js"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -489,7 +490,7 @@ function listHtml(rows,c,prev,ro,full){
     if(x.p.cat!==cur){if(cur!==null)h+='</ul></section>';cur=x.p.cat;
       h+='<section class="cat" id="cat-'+allCats.indexOf(cur)+'"><div class="cat-head"><h3>'+esc(cur)+'</h3><span class="cnt num" data-catcnt="'+esc(cur)+'"></span></div><ul class="rows">'}
     var o=rowInfo(x,c,prev);
-    h+='<li class="row'+(o.done?' done':'')+'" data-pid="'+esc(x.id)+'"><div class="row-main"><div class="row-name">'+esc(x.p.name)+'</div><div class="row-sub">'+o.sub+'</div><div class="row-note'+(o.warn?' warn':'')+'">'+esc(o.note)+'</div>'+(S.mode==='tel'&&!ro&&weighable(x.p)?'<button type="button" class="weigh" data-weigh>Wegen</button>':'')+'</div>'
+    h+='<li class="row'+(o.done?' done':'')+'" data-pid="'+esc(x.id)+'"><div class="row-main"><div class="row-name" translate="no">'+esc(x.p.name)+'</div><div class="row-sub">'+o.sub+'</div><div class="row-note'+(o.warn?' warn':'')+'">'+esc(o.note)+'</div>'+(S.mode==='tel'&&!ro&&weighable(x.p)?'<button type="button" class="weigh" data-weigh>Wegen</button>':'')+'</div>'
       +'<div class="stepper"><button type="button" class="st" data-step="-1" aria-label="Eén minder"'+(ro?' disabled':'')+'>−</button>'
       +'<input class="qty" id="q-'+esc(x.id)+'" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="'+inStr(o.val)+'" aria-label="'+(S.mode==='tel'?'Aantal ':'Geleverd ')+esc(x.p.name)+'"'+(ro?' disabled':'')+'>'
       +'<button type="button" class="st" data-step="1" aria-label="Eén meer"'+(ro?' disabled':'')+'>+</button></div></li>';
@@ -658,7 +659,7 @@ function renderOverzicht(){
   h+='<div class="charts"><div class="card chart stack"><h3>Voorraadwaarde per telling</h3>'+barChart(vals)+'</div><div class="card chart stack"><h3>Verbruik per week (inkoopwaarde)</h3>'+(uses.length?barChart(uses):'<p class="muted" style="margin:0">Beschikbaar vanaf de tweede afgeronde telling.</p>')+'</div></div>';
   /* aandachtspunten */
   var sig=[],it=itemsOf(loc);
-  A.rows.filter(function(r){return r.neg}).forEach(function(r){sig.push(['bad','Telfout?','<b>'+esc(r.p.name)+'</b>: '+num(r.end)+' geteld, terwijl er hooguit '+num(r.begin+r.inn)+' kan staan (vorige telling '+num(r.begin)+' + geleverd '+num(r.inn)+'). Levering vergeten of verkeerd geteld.'])});
+  A.rows.filter(function(r){return r.neg}).forEach(function(r){sig.push(['bad','Telfout?','<b translate="no">'+esc(r.p.name)+'</b>: '+num(r.end)+' geteld, terwijl er hooguit '+num(r.begin+r.inn)+' kan staan (vorige telling '+num(r.begin)+' + geleverd '+num(r.inn)+'). Levering vergeten of verkeerd geteld.'])});
   if(d.length>=4){var a1=analyse(loc,d[d.length-2],d[d.length-3]),a2=analyse(loc,d[d.length-3],d[d.length-4]),z={},dead=[];
     [a1,a2].forEach(function(a){a.rows.forEach(function(r){if(r.usage!=null&&Math.abs(r.usage)<0.05)z[r.id]=(z[r.id]||0)+1})});
     A.rows.forEach(function(r){if(r.usage!=null&&Math.abs(r.usage)<0.05&&z[r.id]===2&&r.end>0)dead.push(r)});
@@ -680,7 +681,7 @@ function renderOverzicht(){
   /* per product */
   if(prev){var top=A.rows.filter(function(r){return r.usage!=null&&(Math.abs(r.usage)>0.004||r.inn>0)}).sort(function(a,b){return b.usageValue-a.usageValue}),show=S.showAllUse?top:top.slice(0,15);
     h+='<div class="card stack"><div class="spread"><h3>Verbruik per product, week '+weekNo(prev.week)+' → '+weekNo(last.week)+'</h3>'+(top.length>15?'<button class="btn" id="alluse">'+(S.showAllUse?'Toon top 15':'Toon alle '+top.length)+'</button>':'')+'</div><div class="tablewrap"><table><thead><tr><th>Product</th><th class="r">Begin</th><th class="r">Geleverd</th><th class="r">Eind</th><th class="r">Verbruik</th><th class="r">Waarde</th></tr></thead><tbody>'
-      +show.map(function(r){return '<tr><td>'+esc(r.p.name)+'<div class="muted" style="font-size:12.5px">'+esc(r.p.unit)+'</div></td><td class="r">'+num(r.begin)+'</td><td class="r">'+num(r.inn)+'</td><td class="r">'+num(r.end)+'</td><td class="r">'+(r.neg?'<span class="pill bad">'+num(r.usage)+'</span>':num(r.usage))+'</td><td class="r">'+(r.price==null?'–':eur(r.usageValue))+'</td></tr>'}).join('')
+      +show.map(function(r){return '<tr><td><span translate="no">'+esc(r.p.name)+'</span><div class="muted" style="font-size:12.5px">'+esc(r.p.unit)+'</div></td><td class="r">'+num(r.begin)+'</td><td class="r">'+num(r.inn)+'</td><td class="r">'+num(r.end)+'</td><td class="r">'+(r.neg?'<span class="pill bad">'+num(r.usage)+'</span>':num(r.usage))+'</td><td class="r">'+(r.price==null?'–':eur(r.usageValue))+'</td></tr>'}).join('')
       +'</tbody></table></div></div>'}
   /* log + export */
   h+='<div class="card stack"><div class="spread"><h3>Tellingen</h3><button class="btn" id="csv">Download alle cijfers (CSV)</button></div><div class="tablewrap"><table><thead><tr><th>Week</th><th>Afgerond</th><th class="r">Voorraad</th><th class="r">Verbruik/wk</th><th class="r">Omzet</th><th class="r">Drankkosten</th><th>Opmerking</th></tr></thead><tbody>'
@@ -725,8 +726,8 @@ function renderBestellen(){
   h+='<p class="muted" style="margin:0;max-width:65ch">Op basis van de telling van week '+weekNo(o.last.week)+'. Een product komt op de lijst als de voorraad onder het doel zit. Het doel is het minimum dat bij Producten is ingesteld; zonder minimum is het '+String(COVER).replace('.',',')+' × het gemiddelde weekverbruik'+(o.weeks?(o.weeks===1?' (laatste week)':' (laatste '+o.weeks+' weken)'):', zodra er twee tellingen zijn')+'.</p>';
   if(!sups.length)h+='<div class="card empty"><h3>Niets te bestellen</h3><p>'+(o.weeks?'Alle producten zitten op of boven hun doel.':'Er is nog maar één telling en er zijn geen minimumvoorraden ingesteld. Stel minimums in bij Producten, of wacht op de tweede telling.')+'</p></div>';
   sups.forEach(function(s,i){var L=o.bySup[s];
-    h+='<div class="card stack"><div class="spread"><h3>'+esc(s)+' <span class="muted" style="font-weight:500">· '+L.length+' regel'+(L.length>1?'s':'')+'</span></h3><button class="btn" data-copytext="'+esc(orderText(s,L))+'">Kopieer voor bestelling</button></div><div class="tablewrap"><table><thead><tr><th>Product</th><th class="r">Bestellen</th></tr></thead><tbody>'
-      +L.map(function(l){return '<tr><td>'+esc(l.p.name)+'<div class="muted" style="font-size:12.5px">'+esc(l.p.unit)+(l.p.art?' · art. '+esc(l.p.art):'')+'</div><div class="muted num" style="font-size:12.5px">voorraad '+num(l.stock)+' · doel '+num(l.target)+' ('+esc(l.why)+')</div></td><td class="r"><b>'+l.packs+' × '+esc(l.p.packName||'stuk')+'</b>'+(l.p.pack>1?'<div class="muted" style="font-size:12.5px">= '+num(l.units)+' stuks</div>':'')+'</td></tr>'}).join('')
+    h+='<div class="card stack"><div class="spread"><h3>'+(s==='Leverancier onbekend'?esc(s):'<span translate="no">'+esc(s)+'</span>')+' <span class="muted" style="font-weight:500">· '+L.length+' regel'+(L.length>1?'s':'')+'</span></h3><button class="btn" data-copytext="'+esc(orderText(s,L))+'">Kopieer voor bestelling</button></div><div class="tablewrap"><table><thead><tr><th>Product</th><th class="r">Bestellen</th></tr></thead><tbody>'
+      +L.map(function(l){return '<tr><td><span translate="no">'+esc(l.p.name)+'</span><div class="muted" style="font-size:12.5px">'+esc(l.p.unit)+(l.p.art?' · art. '+esc(l.p.art):'')+'</div><div class="muted num" style="font-size:12.5px">voorraad '+num(l.stock)+' · doel '+num(l.target)+' ('+esc(l.why)+')</div></td><td class="r"><b>'+l.packs+' × '+esc(l.p.packName||'stuk')+'</b>'+(l.p.pack>1?'<div class="muted" style="font-size:12.5px">= '+num(l.units)+' stuks</div>':'')+'</td></tr>'}).join('')
       +'</tbody></table></div></div>'});
   $('#view').innerHTML=h+'</section>';
 }
@@ -745,7 +746,7 @@ function renderProdList(){
   var h='',cur=null;
   all.forEach(function(x){var p=x.p;
     if(p.cat!==cur){if(cur!==null)h+='</div>';cur=p.cat;h+='<div class="cat-head"><h3>'+esc(cur)+'</h3></div><div class="rows">'}
-    h+='<button type="button" class="prow'+(p.active===false?' off':'')+'" data-edit="'+esc(x.id)+'"'+(S.canWrite?'':' disabled')+'><span class="row-main"><span class="row-name" style="display:block">'+esc(p.name)+(p.active===false?' <span class="pill">niet actief</span>':'')+(p.count===false?' <span class="pill">telt niet mee</span>':'')+'</span><span class="row-sub">'+esc(p.unit)+' · '+(typeof p.price==='number'?eur(p.price)+(p.est?' (schatting)':''):'<span class="pill warn">prijs ontbreekt</span>')+(typeof p.par==='number'?' · minimum '+num(p.par):'')+(typeof p.tare==='number'?' · leeg '+num(p.tare)+' kg':'')+(p.pack>1?' · '+esc(p.packName||'verpakking')+' van '+p.pack:'')+(p.sup?' · '+esc(p.sup):'')+'</span></span><span class="chev" aria-hidden="true">›</span></button>'});
+    h+='<button type="button" class="prow'+(p.active===false?' off':'')+'" data-edit="'+esc(x.id)+'"'+(S.canWrite?'':' disabled')+'><span class="row-main"><span class="row-name" style="display:block"><span translate="no">'+esc(p.name)+'</span>'+(p.active===false?' <span class="pill">niet actief</span>':'')+(p.count===false?' <span class="pill">telt niet mee</span>':'')+'</span><span class="row-sub">'+esc(p.unit)+' · '+(typeof p.price==='number'?eur(p.price)+(p.est?' (schatting)':''):'<span class="pill warn">prijs ontbreekt</span>')+(typeof p.par==='number'?' · minimum '+num(p.par):'')+(typeof p.tare==='number'?' · leeg '+num(p.tare)+' kg':'')+(p.pack>1?' · '+esc(p.packName||'verpakking')+' van '+p.pack:'')+(p.sup?' · '+esc(p.sup):'')+'</span></span><span class="chev" aria-hidden="true">›</span></button>'});
   el.innerHTML=h+'</div>';
 }
 function openProduct(pid){

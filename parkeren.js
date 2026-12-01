@@ -539,7 +539,7 @@ function renderSop(){
     +(d.en?'<div class="seg soft" role="group" aria-label="Taal"><button type="button" data-lang="nl" aria-pressed="'+(lang==='nl')+'">Nederlands</button><button type="button" data-lang="en" aria-pressed="'+(lang==='en')+'">English</button></div>':'')+'</div>';
   if(!S.sopLoaded)h+='<div class="card"><p class="muted">Werkwijze laden…</p></div>';
   else if(!txt)h+='<div class="card empty"><h3>Nog geen werkwijze</h3><p>De procedure voor de receptie komt hier te staan.</p></div>';
-  else h+='<article class="card sop" lang="'+lang+'">'+md(txt)+'</article>';
+  else h+='<article class="card sop" translate="no" lang="'+lang+'">'+md(txt)+'</article>';
   $('#view').innerHTML=h+'</section>';
 }
 
@@ -709,7 +709,7 @@ document.body.setAttribute('data-page',KEY);document.body.setAttribute('data-loc
 document.title=document.title.replace('Parkeren','Parkeren '+P.loc);
 if(MGMT){var tl=$('#tab-log');if(tl)tl.hidden=false}
 $('#where').textContent=P.loc+' · '+P.area;
-S.day=today();S.month=S.day.slice(0,7);lastDay=S.day;if(ls('sopLang')==='en')S.lang='en';
+S.day=today();S.month=S.day.slice(0,7);lastDay=S.day;if(ls('sopLang')==='en'||(window.DV_LANG==='en'&&ls('sopLang')!=='nl'))S.lang='en';   /* staat de site op Engels, dan ook de werkwijze, tenzij iemand hier zelf Nederlands koos */
 var hv=location.hash.slice(1);if(VIEWS.indexOf(hv)>0)S.view=hv;
 if(!window.claude||!window.claude.use){fail('De website is niet goed geladen','Laad de pagina opnieuw. Blijft dit terugkomen, meld het bij de eigenaar.');return}
 render();
