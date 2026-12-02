@@ -32,25 +32,25 @@ function render(){
   if(S.err){view.innerHTML='<div class="empty"><h3>Laden lukt niet</h3><p>Controleer je internetverbinding en probeer het opnieuw.</p><button type="button" class="btn" data-go="reload">Opnieuw</button></div>';return}
   if(!S.list){view.innerHTML='<div class="empty"><h3>Medewerkers laden…</h3><p>De medewerkers en hun afdelingen worden opgehaald.</p></div>';return}
   var n=(S.list.medewerkers||[]).filter(function(m){return m.actief}).length;
-  var h='<section class="stack"><div class="spread ad-head"><div><h2>Medewerkers en codes</h2><p class="muted"><span>Iedereen logt in met een eigen code; de naam is dan meteen bekend.</span> <span>'+n+' actieve medewerkers.</span></p></div>'
+  var h='<section class="stack"><div class="spread mw-head"><div><h2>Medewerkers en codes</h2><p class="muted"><span>Iedereen logt in met een eigen code; de naam is dan meteen bekend.</span> <span>'+n+' actieve medewerkers.</span></p></div>'
     +'<button type="button" class="btn primary" data-new="">Medewerker toevoegen</button></div>';
   var old=(S.list.afdelingscodes||[]).filter(function(k){return k!=='management'});
   if(old.length)h+='<div class="note"><span>De oude afdelingscodes werken nog bij '+old.length+' afdelingen.</span> <span>Zet ze per afdeling uit zodra iedereen daar een eigen code heeft.</span></div>';
   nodes().forEach(function(g){
-    h+='<h3 class="ad-h">'+esc(g.head)+'</h3><div class="ad-grid">';
+    h+='<h3 class="mw-h">'+esc(g.head)+'</h3><div class="mw-grid">';
     g.items.forEach(function(k){
       var ps=people(k);
-      h+='<div class="card ad-node"><div class="spread"><b>'+esc(area(k))+'</b><button type="button" class="btn ghost ad-add" data-new="'+k+'" aria-label="Medewerker toevoegen aan '+esc(full(k))+'">+ Medewerker</button></div>'
-        +(ps.length?'<ul class="ad-list">'+ps.map(function(m){var other=(m.plekken||[]).filter(function(x){return x!==k});
-          return '<li><button type="button" class="ad-row'+(m.actief?'':' off')+'" data-edit="'+esc(m.id)+'"><span>'+nm(m.naam)+(other.length?'<small>ook '+esc(other.map(full).join(', '))+'</small>':'')+'</span>'
+      h+='<div class="card mw-node"><div class="spread"><b>'+esc(area(k))+'</b><button type="button" class="btn ghost mw-add" data-new="'+k+'" aria-label="Medewerker toevoegen aan '+esc(full(k))+'">+ Medewerker</button></div>'
+        +(ps.length?'<ul class="mw-list">'+ps.map(function(m){var other=(m.plekken||[]).filter(function(x){return x!==k});
+          return '<li><button type="button" class="mw-row'+(m.actief?'':' off')+'" data-edit="'+esc(m.id)+'"><span>'+nm(m.naam)+(other.length?'<small>ook '+esc(other.map(full).join(', '))+'</small>':'')+'</span>'
             +(m.actief?(m.code?'':'<span class="pill warn">geen code</span>'):'<span class="pill">niet actief</span>')+'<span class="menu-go" aria-hidden="true">›</span></button></li>'}).join('')+'</ul>'
-          :'<p class="muted ad-none">Nog geen medewerkers.</p>')
-        +(k!=='management'&&hasOld(k)?'<div class="ad-old"><span class="muted">Oude afdelingscode werkt nog</span><button type="button" class="btn ghost" data-old="'+k+'">Uitzetten</button></div>':'')
+          :'<p class="muted mw-none">Nog geen medewerkers.</p>')
+        +(k!=='management'&&hasOld(k)?'<div class="mw-old"><span class="muted">Oude afdelingscode werkt nog</span><button type="button" class="btn ghost" data-old="'+k+'">Uitzetten</button></div>':'')
         +'</div>';
     });
     h+='</div>';
   });
-  h+='<div class="card ad-uitleg"><h3>Zo werkt het</h3><ul><li>Bij het inloggen kiest iemand de afdeling en voert de eigen code in. Het apparaat onthoudt de afdeling.</li>'
+  h+='<div class="card mw-uitleg"><h3>Zo werkt het</h3><ul><li>Bij het inloggen kiest iemand de afdeling en voert de eigen code in. Het apparaat onthoudt de afdeling.</li>'
     +'<li>Na 5 minuten zonder tikken vraagt de site opnieuw de code, zodat een collega niet op jouw naam verder werkt. Admin blijft ingelogd.</li>'
     +'<li>Management ziet alles van de afdelingen eronder. Restaurant- en ALTSTADT-management zien ook de inkoop en het overzicht van hun locatie.</li>'
     +'<li>Een code zie je alleen bij het maken. Kwijt? Maak een nieuwe.</li></ul></div>';
@@ -63,21 +63,21 @@ function openEdit(id,plek){
   S.edit={id:id||null};
   var sel=m?m.plekken:(plek?[plek]:[]),code=m?'':newCode();
   var h='<h2>'+(m?'Medewerker wijzigen':'Medewerker toevoegen')+'</h2>'
-    +'<div class="field"><label for="ad-naam">Naam</label><input class="input" id="ad-naam" maxlength="60" autocomplete="off" value="'+esc(m?m.naam:'')+'"></div>'
-    +'<fieldset class="ad-fs"><legend>Afdelingen</legend>'+nodes().map(function(g){return '<div class="ad-fg"><b>'+esc(g.head)+'</b>'+g.items.map(function(k){
-      return '<label class="ad-chk"><input type="checkbox" value="'+k+'"'+(sel.indexOf(k)>=0?' checked':'')+'> '+esc(area(k))+'</label>'}).join('')+'</div>'}).join('')+'</fieldset>'
-    +'<div class="field"><label for="ad-code">'+(m?'Nieuwe code (leeg laten = code blijft)':'Code')+'</label><div class="rowflex"><input class="input ad-code" id="ad-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="'+code+'"><button type="button" class="btn" data-go="gen">Maak code</button></div><small class="muted">4 tot 6 cijfers. Geef de code persoonlijk door.</small></div>'
-    +(m?'<label class="ad-chk"><input type="checkbox" id="ad-actief"'+(m.actief?' checked':'')+'> Actief (kan inloggen)</label>':'')
-    +'<p class="gate-msg" id="ad-msg" role="alert"></p>'
+    +'<div class="field"><label for="mw-naam">Naam</label><input class="input" id="mw-naam" maxlength="60" autocomplete="off" value="'+esc(m?m.naam:'')+'"></div>'
+    +'<fieldset class="mw-fs"><legend>Afdelingen</legend>'+nodes().map(function(g){return '<div class="mw-fg"><b>'+esc(g.head)+'</b>'+g.items.map(function(k){
+      return '<label class="mw-chk"><input type="checkbox" value="'+k+'"'+(sel.indexOf(k)>=0?' checked':'')+'> '+esc(area(k))+'</label>'}).join('')+'</div>'}).join('')+'</fieldset>'
+    +'<div class="field"><label for="mw-code">'+(m?'Nieuwe code (leeg laten = code blijft)':'Code')+'</label><div class="rowflex"><input class="input mw-code" id="mw-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" value="'+code+'"><button type="button" class="btn" data-go="gen">Maak code</button></div><small class="muted">4 tot 6 cijfers. Geef de code persoonlijk door.</small></div>'
+    +(m?'<label class="mw-chk"><input type="checkbox" id="mw-actief"'+(m.actief?' checked':'')+'> Actief (kan inloggen)</label>':'')
+    +'<p class="gate-msg" id="mw-msg" role="alert"></p>'
     +'<div class="rowflex"><button type="button" class="btn primary" data-go="save">Opslaan</button><button type="button" class="btn" data-go="close">Annuleren</button>'
-    +(m?'<button type="button" class="btn danger ad-del" data-go="del">Verwijderen</button>':'')+'</div>';
+    +(m?'<button type="button" class="btn danger mw-del" data-go="del">Verwijderen</button>':'')+'</div>';
   var md=$('#modal');md.innerHTML='<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">'+h+'</div>';md.hidden=false;
-  setTimeout(function(){var f=$('#ad-naam');if(f)f.focus()},30);
+  setTimeout(function(){var f=$('#mw-naam');if(f)f.focus()},30);
 }
 function closeModal(){var m=$('#modal');m.hidden=true;m.innerHTML='';S.edit=null}
 var REASON={naam:'Vul een naam in.',plekken:'Kies minstens één afdeling.',code:'De code moet 4 tot 6 cijfers hebben.',dubbel:'Deze code is al in gebruik bij iemand van dezelfde afdeling. Kies een andere.',weg:'Deze medewerker bestaat niet meer.'};
 function save(btn){
-  var naam=$('#ad-naam').value.trim(),pl=$all('.ad-fs input:checked').map(function(i){return i.value}),code=$('#ad-code').value.trim(),act=$('#ad-actief'),msg=$('#ad-msg');
+  var naam=$('#mw-naam').value.trim(),pl=$all('.mw-fs input:checked').map(function(i){return i.value}),code=$('#mw-code').value.trim(),act=$('#mw-actief'),msg=$('#mw-msg');
   if(!naam){msg.textContent=REASON.naam;return}
   if(!pl.length){msg.textContent=REASON.plekken;return}
   if((code||!S.edit.id)&&!/^[0-9]{4,6}$/.test(code)){msg.textContent=REASON.code;return}
@@ -85,7 +85,7 @@ function save(btn){
   S.api.call('opslaan',{p_id:S.edit.id,p_naam:naam,p_plekken:pl,p_actief:act?act.checked:true,p_code:code||null}).then(function(r){
     btn.disabled=false;
     if(!r||!r.ok){msg.textContent=REASON[r&&r.reason]||'Opslaan lukt niet.';return}
-    if(code){var md=$('#modal');md.innerHTML='<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><h2>Code voor '+nm(naam)+'</h2><p class="ad-show" translate="no">'+esc(code)+'</p><p class="muted">Geef deze code persoonlijk door. Hij is hierna niet meer te zien.</p><button type="button" class="btn primary" data-go="close">Klaar</button></div>'}
+    if(code){var md=$('#modal');md.innerHTML='<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><h2>Code voor '+nm(naam)+'</h2><p class="mw-show" translate="no">'+esc(code)+'</p><p class="muted">Geef deze code persoonlijk door. Hij is hierna niet meer te zien.</p><button type="button" class="btn primary" data-go="close">Klaar</button></div>'}
     else{closeModal();toast('Opgeslagen.')}
     load();
   },function(){btn.disabled=false;msg.textContent='Opslaan lukt niet. Controleer je internetverbinding en probeer het opnieuw.'});
@@ -93,7 +93,7 @@ function save(btn){
 function del(btn){
   if(btn.getAttribute('data-sure')!=='1'){btn.setAttribute('data-sure','1');btn.textContent='Zeker weten? Tik nog eens';return}
   btn.disabled=true;
-  S.api.call('verwijderen',{p_id:S.edit.id}).then(function(){closeModal();toast('Medewerker verwijderd.');load()},function(){btn.disabled=false;$('#ad-msg').textContent='Verwijderen lukt niet.'});
+  S.api.call('verwijderen',{p_id:S.edit.id}).then(function(){closeModal();toast('Medewerker verwijderd.');load()},function(){btn.disabled=false;$('#mw-msg').textContent='Verwijderen lukt niet.'});
 }
 function oldOff(btn){
   var k=btn.getAttribute('data-old');
@@ -109,7 +109,7 @@ document.addEventListener('click',function(ev){
   if(b.hasAttribute('data-old')){oldOff(b);return}
   var go=b.getAttribute('data-go');
   if(go==='close')closeModal();
-  else if(go==='gen')$('#ad-code').value=newCode();
+  else if(go==='gen')$('#mw-code').value=newCode();
   else if(go==='save')save(b);
   else if(go==='del')del(b);
   else if(go==='reload'){S.err=false;S.list=null;render();load()}
