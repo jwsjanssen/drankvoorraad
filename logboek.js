@@ -141,9 +141,12 @@ function fotosHtml(x){
   if(!x.foto)return '';
   if(!S.showFoto[x.id])return '<button type="button" class="btn ghost lb-fotobtn" data-foto="'+esc(x.id)+'"><span aria-hidden="true">📷</span> '+(x.foto===1?'Foto bekijken':x.foto+' foto\'s bekijken')+'</button>';
   var h='<div class="lb-fotos">';
-  for(var i=1;i<=x.foto;i++){var p=fotoPath(x,i),f=S.fotos[p];
+  for(var i=1;i<=x.foto;i++){var p=fotoPath(x,i),f=S.fotos[p],cap=x.fcap[i-1];
+    /* een foto uit de kamercontrole heeft een bijschrift: bij welk punt hij hoort */
+    if(cap)h+='<figure class="lb-fig">';
     h+=f&&f!=='busy'&&f!=='err'?'<button type="button" class="lb-thumb" data-big="'+esc(p)+'"><img src="'+f+'" alt="Foto '+i+' bij deze notitie"></button>'
-      :'<span class="lb-thumb lb-wait" data-fp="'+esc(p)+'">'+(f==='err'?'Foto niet gevonden':'Laden…')+'</span>'}
+      :'<span class="lb-thumb lb-wait" data-fp="'+esc(p)+'">'+(f==='err'?'Foto niet gevonden':'Laden…')+'</span>';
+    if(cap)h+='<figcaption>'+esc(cap)+'</figcaption></figure>'}
   return h+'</div>';
 }
 function loadFotos(x){

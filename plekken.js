@@ -73,7 +73,8 @@ window.DV_DOORLOPEND={
   record:function(logs,K,slot){var d=logs[K+'_rt-'+slot.day.slice(0,7)],dd=d&&d.r&&d.r[slot.day.slice(8)];return (dd&&dd[slot.hm])||null},
   day:function(logs,K,day){var d=logs[K+'_rt-'+day.slice(0,7)];return (d&&d.r&&d.r[day.slice(8)])||{}}
 };
-/* Logboek (logboek.js): logboek/<plek>_<JJJJ-MM> {e:{<id>:{t,room,guest,text,action,dept,depts,solved,to,urgent,by,f,done,reopen,gone}}}
+/* Logboek (logboek.js): logboek/<plek>_<JJJJ-MM> {e:{<id>:{t,room,guest,text,action,dept,depts,solved,to,urgent,by,f,done,reopen,gone,
+   foto,fcap:[bijschrift per foto],kc:<id van de kamercontrole>}}}
    Bij het noteren kiest de medewerker of het is opgelost (solved). Een notitie staat open zolang ze niet is opgelost
    (of weer is opengezet). */
 window.DV_LOGBOEK={
@@ -87,7 +88,7 @@ window.DV_LOGBOEK={
       Object.keys(e).forEach(function(k){
         var x=e[k];if(!x||x.gone||!x.t)return;
         var done=x.done&&x.done.at&&!(x.reopen&&x.reopen.at>x.done.at)?x.done:null;
-        out.push({id:k,doc:id,t:x.t,foto:x.foto>0?Math.min(+x.foto,3):0,room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',depts:Array.isArray(x.depts)&&x.depts.length?x.depts.filter(function(d){return typeof d==='string'}):x.dept?[x.dept]:[],by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
+        out.push({id:k,doc:id,t:x.t,foto:x.foto>0?Math.min(+x.foto,12):0,fcap:Array.isArray(x.fcap)?x.fcap:[],kc:x.kc||'',room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',depts:Array.isArray(x.depts)&&x.depts.length?x.depts.filter(function(d){return typeof d==='string'}):x.dept?[x.dept]:[],by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
           done:done,reopen:x.reopen||null,open:!done&&(typeof x.solved==='boolean'||!!x.action),
           f:Object.keys(x.f||{}).map(function(i){var y=x.f[i]||{};return {id:i,t:y.t||'',by:y.by||'',text:y.text||''}}).filter(function(y){return y.text}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:0})});
       });
@@ -103,7 +104,8 @@ window.DV_LOGBOEK={
 };
 /* Kamercontrole en kamerborg (kamers.js), voor een plek met kamers:true:
      kamer/<plek>               instelling {page, doel}   doel = aantal kamers per dag (standaard 5)
-     kamer/<plek>_kc-<JJJJ-MM>  controles {c:{<id>:{t,day,room,hk,by,s:{<punt>:1-5},yn:{<punt>:true|false},note,gone,goneBy,goneNote}}}
+     kamer/<plek>_kc-<JJJJ-MM>  controles {c:{<id>:{t,day,room,hk,by,s:{<punt>:1-5},yn:{<punt>:true|false},note,gone,goneBy,goneNote,
+                                x:{<punt>:toelichting},fp:{<punt>|overig:[logfoto-pad]},log:{hk|td:{doc,id}}}}}
      kamer/<plek>_kb-<JJJJ>     kamerborg, in het jaar van aankomst
                                 {d:{<id>:{t,room,name,from,to,amount,by,note,edit:{at,by},back:{at,by,amount,note},gone,goneBy,goneNote}}}
    De punten van de scorekaart staan hieronder; de tekst van elk punt wordt ook bij de controle bewaard,
@@ -145,7 +147,7 @@ window.DV_KAMERS={
         var x=c[k];if(!x||x.gone||!x.t||!x.day)return;
         var s=x.s||{},yn=x.yn||{},ks=Object.keys(s).filter(function(p){return typeof s[p]==='number'}),sum=0;
         ks.forEach(function(p){sum+=s[p]});
-        out.push({id:k,doc:id,t:x.t,day:x.day,room:x.room||'',hk:x.hk||'',by:x.by||'',note:x.note||'',s:s,yn:yn,txt:x.txt||{},
+        out.push({id:k,doc:id,t:x.t,day:x.day,room:x.room||'',hk:x.hk||'',by:x.by||'',note:x.note||'',s:s,yn:yn,txt:x.txt||{},x:x.x||{},fp:x.fp||{},log:x.log||null,raw:x,
           avg:ks.length?sum/ks.length:null,low:ks.filter(function(p){return s[p]<=2}),nee:Object.keys(yn).filter(function(p){return yn[p]===false})});
       });
     });
