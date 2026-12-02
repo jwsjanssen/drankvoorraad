@@ -74,3 +74,5 @@ begin
 end $$;
 revoke execute on function public.voorraad_foto(text, text) from public;
 grant execute on function public.voorraad_foto(text, text) to anon, authenticated;
+
+revoke execute on function public.voorraad_logvan(text) from public, anon, authenticated;
