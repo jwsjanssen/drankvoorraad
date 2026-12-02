@@ -71,6 +71,8 @@ window.DV_DOORLOPEND={
    Bij het noteren kiest de medewerker of het is opgelost (solved). Een notitie staat open zolang ze niet is opgelost
    (of weer is opengezet). */
 window.DV_LOGBOEK={
+  /* standaard afdelingen bij een notitie; Admin kan ze per logboek aanpassen (logboek/<plek>.afd) */
+  afd0:['Receptie','Housekeeping','Kamers','Ontbijt','Restaurant','Algemeen'],
   entries:function(docs,K){
     var out=[];
     Object.keys(docs||{}).forEach(function(id){

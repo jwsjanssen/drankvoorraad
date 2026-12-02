@@ -3,7 +3,8 @@
    (notitie schrijven, zien wat er openstaat). De hele lijst staat op logboek/?p=<plek>; daar opent management
    elke ochtend het overzicht: alle open acties en alles wat sinds gisteren 07:00 is genoteerd.
    Gegevens (zie backend.js):
-     logboek/<plek>             instelling: {page, to:['<naam>',…]}  de namen bij "Gericht aan" (staan niet in de code)
+     logboek/<plek>             instelling: {page, to:['<naam>',…], afd:['<afdeling>',…]}  de namen bij "Gericht aan"
+                                (staan niet in de code) en de afdelingen; beide aan te passen in Admin › Medewerkers en codes
      logboek/<plek>_<JJJJ-MM>   notities, in de maand van noteren:
         {page, e:{<id>:{t,room,guest,text,action,dept,solved,to:[…],urgent,by,foto,
                         foto = aantal foto's (1-3) in logfoto/<plek>_<id>-<nr> {page,img,w,h}; verkleind tot 800 px,
@@ -42,7 +43,8 @@ var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
 
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],
     MAAND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
-var AFD=['Receptie','Housekeeping','Kamers','Ontbijt','Restaurant','Algemeen'];
+/* standaard afdelingen (plekken.js); Admin kan ze aanpassen (instelling afd) */
+var AFD0=C.afd0||['Algemeen'];
 var MAXFOTO=3,FOTOPX=800,FOTOQ=0.6;
 var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
 var toastT;
@@ -61,6 +63,7 @@ function toast(msg){
   if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');document.body.appendChild(t)}
   t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},4200);
 }
+function afd(){var a=S.cfg&&S.cfg.afd;a=Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[];return a.length?a:AFD0}
 function names(){var a=S.cfg&&S.cfg.to;return Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[]}
 function all(){return C.entries(S.docs,KEY)}
 
@@ -81,7 +84,7 @@ function toHtml(){
 }
 function formHtml(){
   var d=draftGet();S.to=Array.isArray(d.to)?d.to.filter(function(n){return names().indexOf(n)>=0}):[];
-  S.dept=AFD.indexOf(d.dept)>=0?d.dept:'';S.solved=typeof d.solved==='boolean'?d.solved:null;
+  S.dept=d.dept&&typeof d.dept==='string'?d.dept:'';S.solved=typeof d.solved==='boolean'?d.solved:null;
   return '<form class="lb-form" id="lb-form" novalidate>'
     +'<div class="lb-row2"><div class="field"><label for="lb-room">Kamer</label><input class="input" id="lb-room" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="hotelgast" value="'+esc(d.room||'')+'"></div>'
     +'<div class="field"><label for="lb-guest">Naam gast</label><input class="input" id="lb-guest" autocomplete="off" maxlength="80" value="'+esc(d.guest||'')+'"></div></div>'
@@ -90,8 +93,7 @@ function formHtml(){
     +'<div class="field"><span class="lb-lab">Foto <small>optioneel, hooguit '+MAXFOTO+'</small></span><div class="lb-pics" id="lb-pics">'+picsHtml()+'</div></div>'
     +'<div class="field"><span class="lb-lab" id="lb-sol-l">Is het opgelost?</span><div class="lb-to" role="group" aria-labelledby="lb-sol-l">'
       +'<button type="button" class="lb-chip ok" data-solved="ja" aria-pressed="'+(S.solved===true)+'">Ja, opgelost</button><button type="button" class="lb-chip no" data-solved="nee" aria-pressed="'+(S.solved===false)+'">Nee, nog open</button></div></div>'
-    +'<div class="field"><span class="lb-lab" id="lb-dept-l">Afdeling</span><div class="lb-to" role="group" aria-labelledby="lb-dept-l">'
-      +AFD.map(function(a){return '<button type="button" class="lb-chip" data-dept="'+a+'" aria-pressed="'+(S.dept===a)+'">'+a+'</button>'}).join('')+'</div></div>'
+    +'<div class="field"><span class="lb-lab" id="lb-dept-l">Afdeling</span><div class="lb-to" role="group" aria-labelledby="lb-dept-l" id="lb-deptbox">'+deptChips()+'</div></div>'
     +'<div id="lb-tobox">'+toHtml()+'</div>'
     +'<label class="lb-urgent"><input type="checkbox" id="lb-urgent"'+(d.urgent?' checked':'')+'><span><b>Dringend</b> <small>moet vandaag nog worden opgepakt</small></span></label>'
     +'<div class="field"><label for="lb-naam">Je naam</label><input class="input" id="lb-naam" autocomplete="name" maxlength="60" value="'+esc((ls('naam')||'').trim())+'"></div>'
@@ -327,14 +329,19 @@ function bind(){
     else if(ev.target.classList.contains('lb-file'))addPics(ev.target);
   });
 }
+function deptChips(){return afd().map(function(a){return '<button type="button" class="lb-chip" data-dept="'+esc(a)+'" aria-pressed="'+(S.dept===a)+'">'+esc(a)+'</button>'}).join('')}
+function deptOpts(){return '<option value="">Afdeling: alle</option>'+afd().map(function(a){return '<option'+(S.fdept===a?' selected':'')+'>'+esc(a)+'</option>'}).join('')}
 function whoHtml(){
   var ns=names();
   return '<option value="">Gericht aan: alle</option>'+ns.map(function(n){return '<option'+(S.who===n?' selected':'')+'>'+esc(n)+'</option>'}).join('');
 }
 /* de namen bij "Gericht aan" komen uit de database en kunnen later binnenkomen dan de pagina */
 function syncNames(){
-  var box=$('#lb-tobox');if(box&&!box.firstChild)box.innerHTML=toHtml();
+  var box=$('#lb-tobox');if(box)box.innerHTML=toHtml();
   var w=$('#lb-who');if(w){w.innerHTML=whoHtml();w.hidden=!names().length}
+  /* de afdelingen kunnen ook later binnenkomen of door Admin zijn aangepast */
+  var db=$('#lb-deptbox');if(db)db.innerHTML=deptChips();
+  var fd=$('#lb-dept');if(fd)fd.innerHTML=deptOpts();
 }
 
 /* ---------- de pagina (logboek/?p=<plek>) ---------- */
@@ -350,7 +357,7 @@ function buildPage(){
     +'<div class="card" id="lb-formbox" hidden>'+formHtml()+'</div>'
     +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="true">Overzicht</button><button type="button" data-f="open" aria-pressed="false">Nog open</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
     +'<select class="input" id="lb-who" aria-label="Gericht aan" hidden>'+whoHtml()+'</select>'
-    +'<select class="input" id="lb-dept" aria-label="Afdeling"><option value="">Afdeling: alle</option>'+AFD.map(function(a){return '<option>'+a+'</option>'}).join('')+'</select>'
+    +'<select class="input" id="lb-dept" aria-label="Afdeling">'+deptOpts()+'</select>'
     +'<input class="input" id="lb-q" type="search" placeholder="Zoek op kamer, naam of tekst" aria-label="Zoeken in het logboek">'
     +'<button type="button" class="btn" id="lb-print">Afdrukken</button></div>'
     +'<div id="lb-list" class="lb-list"></div></section>';

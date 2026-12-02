@@ -7,7 +7,8 @@
 var SES=window.DV_SESSION||null,view=document.getElementById('view');
 if(!SES||!SES.admin){view.innerHTML='';return}
 var PLEKKEN=window.DV_PLEKKEN||[],BEHEER=window.DV_BEHEER||{},INDELING=window.DV_INDELING||[];
-var S={api:null,list:null,err:false,edit:null,busy:false};
+var S={api:null,list:null,err:false,edit:null,busy:false,db:null,lb:{},lbReady:false};
+var LOGS=PLEKKEN.filter(function(p){return p.log}),LB=window.DV_LOGBOEK||{};
 var toastT;
 function $(s,r){return (r||document).querySelector(s)}
 function $all(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
@@ -50,11 +51,63 @@ function render(){
     });
     h+='</div>';
   });
+  h+=logHtml();
   h+='<div class="card mw-uitleg"><h3>Zo werkt het</h3><ul><li>Bij het inloggen kiest iemand de afdeling en voert de eigen code in. Het apparaat onthoudt de afdeling.</li>'
     +'<li>Na 5 minuten zonder tikken vraagt de site opnieuw de code, zodat een collega niet op jouw naam verder werkt. Admin blijft ingelogd.</li>'
     +'<li>Management ziet alles van de afdelingen eronder. Restaurant- en ALTSTADT-management zien ook de inkoop en het overzicht van hun locatie.</li>'
     +'<li>Een code zie je alleen bij het maken. Kwijt? Maak een nieuwe.</li></ul></div>';
   view.innerHTML=h+'</section>';
+}
+
+/* ---------- logboek: afdelingen en de namen bij "Gericht aan" (document logboek/<plek>) ---------- */
+function lbList(p,k){
+  var c=S.lb[p]||{},a=Array.isArray(c[k])?c[k].filter(function(x){return typeof x==='string'&&x.trim()}):[];
+  return a.length||k!=='afd'?a:(LB.afd0||[]).slice();
+}
+function lbBlock(p,k,title,sub){
+  var a=lbList(p,k);
+  return '<div class="lbl"><b>'+title+'</b><small class="muted">'+sub+'</small>'
+    +(a.length?'<ul class="lbl-list">'+a.map(function(x,i){
+      return '<li><span>'+nm(x)+'</span><span class="lbl-btns">'
+        +'<button type="button" class="lbl-b" data-lb="up" data-p="'+p+'" data-k="'+k+'" data-i="'+i+'" aria-label="'+esc(x)+' omhoog"'+(i?'':' disabled')+'>↑</button>'
+        +'<button type="button" class="lbl-b" data-lb="down" data-p="'+p+'" data-k="'+k+'" data-i="'+i+'" aria-label="'+esc(x)+' omlaag"'+(i<a.length-1?'':' disabled')+'>↓</button>'
+        +'<button type="button" class="lbl-b" data-lb="del" data-p="'+p+'" data-k="'+k+'" data-i="'+i+'" aria-label="'+esc(x)+' weghalen">×</button></span></li>'}).join('')+'</ul>'
+      :'<p class="muted mw-none">Nog niets.</p>')
+    +'<div class="rowflex lbl-add"><label class="vh" for="lbin-'+p+'-'+k+'">'+title+' toevoegen</label><input class="input" id="lbin-'+p+'-'+k+'" data-p="'+p+'" data-k="'+k+'" maxlength="40" autocomplete="off" placeholder="'+(k==='afd'?'Nieuwe afdeling':'Naam')+'">'
+    +'<button type="button" class="btn" data-lb="add" data-p="'+p+'" data-k="'+k+'">Toevoegen</button></div></div>';
+}
+function logHtml(){
+  if(!LOGS.length)return '';
+  var h='<h3 class="mw-h">Logboek</h3><div class="mw-grid">';
+  LOGS.forEach(function(P){
+    var samen=[P.area].concat(PLEKKEN.filter(function(x){return x.logVan===P.key}).map(function(x){return x.area})).join(' en ');
+    h+='<div class="card mw-node lbl-card"><b>'+esc(P.loc+' · '+samen)+'</b>'
+      +(S.lbReady?lbBlock(P.key,'afd','Afdelingen','Kies je bij een notitie. Oude notities houden hun afdeling.')
+        +lbBlock(P.key,'to','Gericht aan','De collega\'s aan wie je een notitie kunt richten.'):'<p class="muted">Laden…</p>')+'</div>';
+  });
+  return h+'</div>';
+}
+function lbSave(p,k,a,done){
+  if(!S.db){toast('Dat lukt nu niet.');return}
+  var path='logboek/'+p,o={page:p};o[k]=a;
+  S.db.doc(path).get().then(function(s){return s.exists?S.db.doc(path).update(o):S.db.doc(path).set(o)})
+    .then(function(){toast(done||'Opgeslagen.')},function(){toast('Opslaan lukt niet. Controleer je internetverbinding.')});
+}
+function lbAct(b){
+  var p=b.getAttribute('data-p'),k=b.getAttribute('data-k'),act=b.getAttribute('data-lb'),a=lbList(p,k),i=+b.getAttribute('data-i');
+  if(act==='add'){
+    var f=document.getElementById('lbin-'+p+'-'+k),v=(f.value||'').replace(/\s+/g,' ').trim();
+    if(!v){f.focus();return}
+    if(a.some(function(x){return x.toLowerCase()===v.toLowerCase()})){toast(v+' staat er al.');return}
+    a.push(v);S.lb[p]=S.lb[p]||{};S.lb[p][k]=a;render();lbSave(p,k,a,v+' toegevoegd.');
+    var g=document.getElementById('lbin-'+p+'-'+k);if(g)g.focus();return;
+  }
+  if(act==='del'){
+    if(k==='afd'&&a.length<=1){toast('Er moet minstens één afdeling blijven.');return}
+    var x=a.splice(i,1)[0];S.lb[p]=S.lb[p]||{};S.lb[p][k]=a;render();lbSave(p,k,a,x+' weggehaald.');return;
+  }
+  var j=act==='up'?i-1:i+1;if(j<0||j>=a.length)return;
+  var t=a[i];a[i]=a[j];a[j]=t;S.lb[p]=S.lb[p]||{};S.lb[p][k]=a;render();lbSave(p,k,a,'Volgorde opgeslagen.');
 }
 
 /* ---------- toevoegen en wijzigen ---------- */
@@ -107,6 +160,7 @@ document.addEventListener('click',function(ev){
   if(b.hasAttribute('data-new')){openEdit(null,b.getAttribute('data-new'));return}
   if(b.hasAttribute('data-edit')){openEdit(b.getAttribute('data-edit'));return}
   if(b.hasAttribute('data-old')){oldOff(b);return}
+  if(b.hasAttribute('data-lb')){lbAct(b);return}
   var go=b.getAttribute('data-go');
   if(go==='close')closeModal();
   else if(go==='gen')$('#mw-code').value=newCode();
@@ -115,7 +169,21 @@ document.addEventListener('click',function(ev){
   else if(go==='reload'){S.err=false;S.list=null;render();load()}
 });
 $('#modal').addEventListener('click',function(ev){if(ev.target.id==='modal')closeModal()});
-document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&!$('#modal').hidden)closeModal()});
+document.addEventListener('keydown',function(ev){
+  if(ev.key==='Escape'&&!$('#modal').hidden)closeModal();
+  if(ev.key==='Enter'&&ev.target.id&&ev.target.id.indexOf('lbin-')===0){ev.preventDefault();var b=ev.target.parentNode.querySelector('[data-lb="add"]');if(b)lbAct(b)}
+});
 render();
-if(window.claude&&window.claude.use)window.claude.use('admin').then(function(api){if(!api)return;S.api=api;load()});
+if(window.claude&&window.claude.use){
+  window.claude.use('admin').then(function(api){if(!api)return;S.api=api;load()});
+  window.claude.use('db').then(function(db){
+    if(!db)return;S.db=db;
+    LOGS.forEach(function(P){db.doc('logboek/'+P.key).onSnapshot(function(s){
+      S.lb[P.key]=s.exists?s.data():{};S.lbReady=true;
+      /* niet opnieuw tekenen terwijl iemand een naam typt */
+      var a=document.activeElement;if(a&&a.id&&a.id.indexOf('lbin-')===0&&a.value)return;
+      if(S.list)render();
+    })});
+  });
+}
 })();
