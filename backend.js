@@ -62,10 +62,14 @@ function pagePlek(){
 function allowed(ses){
   if(!ses)return false;
   if(MODULE==='admin')return ses.admin;
-  if(ses.admin||MODULE==='start'||MODULE==='voorraad')return true;
+  if(ses.admin||MODULE==='start')return true;
+  var me=ses.mgmt?null:(window.DV_PLEKKEN||[]).filter(function(x){return x.key===ses.plek})[0];
+  /* een afdeling die alleen (een deel van) het logboek heeft: geen voorraad, geen checklijsten als die er nog niet zijn */
+  if(MODULE==='voorraad')return !(me&&me.logFilter);
+  if(me&&me.checks===false&&MODULE==='check')return false;
   if(MODULE==='inkoop'||MODULE==='overzicht')return ses.inkoop;
   var pp=pagePlek();
-  if(!ses.mgmt&&MODULE==='log'){var me=(window.DV_PLEKKEN||[]).filter(function(x){return x.key===ses.plek})[0];if(me&&me.logVan&&pp===me.logVan)return true}
+  if(me&&MODULE==='log'&&me.logVan&&pp===me.logVan)return true;
   return ses.mgmt?(!pp||ses.sees(pp)):pp===ses.plek;
 }
 function forget(all){if(naam)try{localStorage.removeItem('dv.naam')}catch(e){}token=null;naam=null;try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(NAAM_KEY);if(all)localStorage.removeItem(PLEK_KEY)}catch(e){}}
@@ -141,7 +145,7 @@ function begin(p){busy[p]=(busy[p]||0)+1}
 function end(p){busy[p]--;if(!busy[p])delete busy[p]}
 function finish(path,r){
   end(path);
-  if(r.error){setTimeout(function(){load(true)},1500);throw toErr(r.error)}
+  if(r.error){delete stamp[path];setTimeout(function(){load(true)},1500);throw toErr(r.error)}
   var row=r.data;
   if(row&&row.updated_at&&!busy[path]){
     stamp[path]=row.updated_at;
@@ -149,7 +153,8 @@ function finish(path,r){
     if(row.data){cache[path]=row.data;touch(path);emit()}
   }
 }
-function failed(path,e){end(path);setTimeout(function(){load(true)},1500);throw toErr(e)}
+/* mislukt: de server heeft de wijziging niet; de stempel vergeten zodat de volgende keer laden de echte inhoud terugzet */
+function failed(path,e){end(path);delete stamp[path];setTimeout(function(){load(true)},1500);throw toErr(e)}
 
 function doc(path){
   return {

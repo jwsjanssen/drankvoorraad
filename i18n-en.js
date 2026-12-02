@@ -1,6 +1,7 @@
 /* Engels woordenboek voor i18n.js. Gemaakt met tools/i18n-merge.js uit de woordenboeken per onderdeel;
    aanvullen kan hier rechtstreeks (exact: Nederlandse tekst -> Engelse tekst). */
-window.DV_EN={"exact":{"Kies je bij een notitie. Oude notities houden hun afdeling.":"Chosen with each note. Old notes keep their department.",
+window.DV_EN={"exact":{"Technische dienst":"Maintenance",
+"Kies je bij een notitie. Oude notities houden hun afdeling.":"Chosen with each note. Old notes keep their department.",
 "De collega's aan wie je een notitie kunt richten.":"The colleagues a note can be addressed to.",
 "Nieuwe afdeling":"New department",
 "Toevoegen":"Add",
@@ -1482,7 +1483,7 @@ window.DV_EN={"exact":{"Kies je bij een notitie. Oude notities houden hun afdeli
 "De code moet 4 tot 6 cijfers hebben.":"The code must have 4 to 6 digits.",
 "Deze code is al in gebruik bij iemand van dezelfde afdeling. Kies een andere.":"This code is already used by someone in the same department. Choose another.",
 "Zeker weten? Tik nog eens":"Sure? Tap again",
-"Zeker? Tik nog eens":"Sure? Tap again"},"patterns":[["^(.+) toegevoegd\\.$", "", "$1 added."],["^(.+) weggehaald\\.$", "", "$1 removed."],["^(.+) staat er al\\.$", "", "$1 is already there."],["^optioneel, hooguit (\\d+)$", "", "optional, up to $1"],["^(\\d+) foto's bekijken$", "", "View $1 photos"],["^(FLOATS|ALTSTADT) · Receptie en Housekeeping$", "", "$1 · Reception and Housekeeping"],["^Sleutel van plek (.+) staat nu bij (.+)\\.$", "", "The key for spot $1 is now with $2."],["^Sleutel van plek (.+) is terug aan de receptie\\.$", "", "The key for spot $1 is back at reception."],["^sinds (.+)$", "", "since $1"],["^🔑 (\\d+) sleutels? bij gast$", "", "🔑 $1 key(s) with guest"],["^Bij de gast: (.+)$", "", "With the guest: $1"],["^Niet in de lijst, want bij de gast: (.+)\\.$", "", "Not in the list, because with the guest: $1."],["^De sleutel is bij de gast sinds (.+)\\. Vink pas aan als hij weer aan de receptie ligt\\.$", "", "The key has been with the guest since $1. Only tick this once it is back at reception."],["^omzet (€.+) incl\\. btw$",
+"Zeker? Tik nog eens":"Sure? Tap again"},"patterns":[["^(FLOATS|ALTSTADT) · Technische dienst$", "", "$1 · Maintenance"],["^Voor: (.+)$", "", "For: $1"],["^(.+) toegevoegd\\.$", "", "$1 added."],["^(.+) weggehaald\\.$", "", "$1 removed."],["^(.+) staat er al\\.$", "", "$1 is already there."],["^optioneel, hooguit (\\d+)$", "", "optional, up to $1"],["^(\\d+) foto's bekijken$", "", "View $1 photos"],["^(FLOATS|ALTSTADT) · Receptie en Housekeeping$", "", "$1 · Reception and Housekeeping"],["^Sleutel van plek (.+) staat nu bij (.+)\\.$", "", "The key for spot $1 is now with $2."],["^Sleutel van plek (.+) is terug aan de receptie\\.$", "", "The key for spot $1 is back at reception."],["^sinds (.+)$", "", "since $1"],["^🔑 (\\d+) sleutels? bij gast$", "", "🔑 $1 key(s) with guest"],["^Bij de gast: (.+)$", "", "With the guest: $1"],["^Niet in de lijst, want bij de gast: (.+)\\.$", "", "Not in the list, because with the guest: $1."],["^De sleutel is bij de gast sinds (.+)\\. Vink pas aan als hij weer aan de receptie ligt\\.$", "", "The key has been with the guest since $1. Only tick this once it is back at reception."],["^omzet (€.+) incl\\. btw$",
 "",
 "revenue $1 incl. VAT"],["^Checklijsten (FLOATS|ALTSTADT) (.+)$",
 "",

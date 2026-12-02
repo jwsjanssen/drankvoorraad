@@ -1,3 +1,5 @@
+-- LET OP: supabase/technische-dienst.sql (uitvoeren na dit bestand) vervangt voorraad_scope, voorraad_logvan, voorraad_mag,
+-- voorraad_lezen, voorraad_schrijven, voorraad_bijwerken, voorraad_foto en voorraad_admin_opslaan. Voer hem na dit bestand opnieuw uit.
 -- Drankvoorraad FLOATS & ALTSTADT: databasestructuur (Supabase-project CHECKLIJST).
 -- Alles heeft het voorvoegsel voorraad_ en staat los van de tabellen van de checklijst-app.
 -- Eén tabel met documenten: 'catalog/<locatie>' (productlijst) en 'counts/<locatie>_<jaar>-W<week>' (telling),

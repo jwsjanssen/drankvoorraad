@@ -1,5 +1,7 @@
 -- Logboek ook voor housekeeping, en foto's bij het logboek (december 2026). Uitvoeren NA schema.sql en medewerkers.sql;
 -- voor de testomgeving:  python3 supabase/maak-test-sql.py --bestand logboek-hk.sql
+-- LET OP: supabase/technische-dienst.sql (uitvoeren na dit bestand) vervangt voorraad_scope, voorraad_logvan, voorraad_mag,
+-- voorraad_lezen, voorraad_schrijven, voorraad_bijwerken, voorraad_foto en voorraad_admin_opslaan. Voer hem na dit bestand opnieuw uit.
 -- Foto's staan los van de notities, in 'logfoto/<plek>_<notitie>-<nr>' = {page, img:'data:image/jpeg;base64,…', w, h},
 -- zodat ze alleen worden geladen als iemand een notitie met foto bekijkt. De site verkleint ze vooraf (± 50 kB).
 alter table public.voorraad_docs drop constraint if exists voorraad_docs_path_check;

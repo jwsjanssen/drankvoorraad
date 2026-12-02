@@ -11,6 +11,7 @@ var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /
 var base=mod==='start'?'':'../';
 /* wie is er ingelogd: een afdeling ziet alleen haar eigen plek, management alles */
 var SES=window.DV_SESSION||null,mgmt=!SES||SES.mgmt,ink=!SES||SES.inkoop;
+var own=SES&&!SES.mgmt?PLEKKEN.filter(function(p){return p.key===SES.plek})[0]:null;
 function sees(k){return !SES||SES.sees(k)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 
@@ -27,7 +28,7 @@ var h='<div class="wrap"><nav class="menu-card" aria-label="Alle onderdelen">'
   +link(base||'./','Start',SES?esc(SES.label):'Overzicht',mod==='start')
   +'<div class="menu-group">Voorraad</div>'
   +(ink?link(base+'overzicht/','Overzicht','In huis, ingekocht, verkocht en afwijkingen per locatie',mod==='overzicht'):'')
-  +link(base+'voorraad/','Voorraad tellen en bestellen',mgmt?'Kies hieronder ook direct een afdeling':'Van je eigen afdeling',mod==='voorraad'&&!here)
+  +(own&&own.logFilter?'':link(base+'voorraad/','Voorraad tellen en bestellen',mgmt?'Kies hieronder ook direct een afdeling':'Van je eigen afdeling',mod==='voorraad'&&!here))
   +(ink?link(base+'inkoop/','Inkoop uit facturen','Facturen beoordelen en alle ingekochte producten',mod==='inkoop'):'');
 var loc='';
 PLEKKEN.forEach(function(p){
@@ -36,7 +37,7 @@ PLEKKEN.forEach(function(p){
   var cur=p.key===here;
   h+='<div class="menu-plek'+(cur?' cur':'')+'"><b>'+esc(p.area)+'</b><span class="menu-chips">'
     +(p.park?chip('Parkeren',base+'parkeren/?p='+p.key,cur&&mod==='park'):'')
-    +chip('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check')
+    +(p.checks===false?'':chip('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check'))
     +(p.log||p.logVan?chip('Logboek',base+'logboek/?p='+p.key,cur&&mod==='log'):'')
     +(p.kamers?chip('Kamercontrole',base+'kamercontrole/?p='+p.key,cur&&mod==='kamer')+chip('Kamerborg',base+'kamerborg/?p='+p.key,cur&&mod==='borg'):'')
     +(p.voorraad?chip('Voorraad tellen',base+'voorraad/?p='+p.key,cur&&mod==='voorraad'):'')

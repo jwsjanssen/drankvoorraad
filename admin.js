@@ -62,7 +62,8 @@ function render(){
 /* ---------- logboek: afdelingen en de namen bij "Gericht aan" (document logboek/<plek>) ---------- */
 function lbList(p,k){
   var c=S.lb[p]||{},a=Array.isArray(c[k])?c[k].filter(function(x){return typeof x==='string'&&x.trim()}):[];
-  return a.length||k!=='afd'?a:(LB.afd0||[]).slice();
+  var P=LOGS.filter(function(x){return x.key===p})[0];
+  return a.length||k!=='afd'?a:((P&&P.logAfd)||LB.afd0||[]).slice();
 }
 function lbBlock(p,k,title,sub){
   var a=lbList(p,k);
@@ -80,8 +81,8 @@ function logHtml(){
   if(!LOGS.length)return '';
   var h='<h3 class="mw-h">Logboek</h3><div class="mw-grid">';
   LOGS.forEach(function(P){
-    var samen=[P.area].concat(PLEKKEN.filter(function(x){return x.logVan===P.key}).map(function(x){return x.area})).join(' en ');
-    h+='<div class="card mw-node lbl-card"><b>'+esc(P.loc+' · '+samen)+'</b>'
+    var samen=[P.area].concat(PLEKKEN.filter(function(x){return x.logVan===P.key}).map(function(x){return x.area})).join(', ');
+    h+='<div class="card mw-node lbl-card"><div><b>'+esc(P.loc+' · Logboek')+'</b><br><small class="muted">Voor: '+esc(samen)+'</small></div>'
       +(S.lbReady?lbBlock(P.key,'afd','Afdelingen','Kies je bij een notitie. Oude notities houden hun afdeling.')
         +lbBlock(P.key,'to','Gericht aan','De collega\'s aan wie je een notitie kunt richten.'):'<p class="muted">Laden…</p>')+'</div>';
   });

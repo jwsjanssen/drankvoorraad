@@ -1,5 +1,7 @@
 -- Inloggen per medewerker (december 2026). Uitvoeren NA schema.sql; voor de testomgeving:
 --   python3 supabase/maak-test-sql.py --bestand medewerkers.sql
+-- LET OP: supabase/technische-dienst.sql (uitvoeren na dit bestand) vervangt voorraad_scope, voorraad_logvan, voorraad_mag,
+-- voorraad_lezen, voorraad_schrijven, voorraad_bijwerken, voorraad_foto en voorraad_admin_opslaan. Voer hem na dit bestand opnieuw uit.
 -- Indeling bij het inloggen:
 --   FLOATS › Hotel (receptie, housekeeping, management) en Restaurant (keuken, bar, management)
 --   ALTSTADT (keuken, bar, management)

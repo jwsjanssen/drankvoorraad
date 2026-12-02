@@ -16,7 +16,9 @@
                         gone,goneBy,goneNote}}}     verwijderd, alleen door management
    Een notitie wordt niet achteraf herschreven: verbeteren of aanvullen gaat met een aanvulling, zodat altijd
    te zien blijft wat er wanneer is genoteerd. De rekenregels (open, sinds gisteren) staan in plekken.js: DV_LOGBOEK.
-   Een afdeling met logVan (housekeeping) schrijft en leest in het logboek van die andere plek (de receptie). */
+   Een afdeling met logVan schrijft en leest in het logboek van die andere plek (FLOATS: de receptie, ALTSTADT: de bar),
+   zodat elke afdeling via de knop rechtsonder iets kan melden. Een afdeling met logFilter (technische dienst) ziet
+   alleen de notities voor haar afdeling; dat filtert de database zelf. Verwijderen kan alleen management. */
 (function(){
 'use strict';
 var PLEKKEN=window.DV_PLEKKEN||[],SES=window.DV_SESSION||null,C=window.DV_LOGBOEK;
@@ -24,13 +26,18 @@ var MODULE=document.body.getAttribute('data-module')||'',PAGE=MODULE==='log';
 var view=PAGE?document.getElementById('view'):null,where=document.getElementById('where');
 if(!SES||!C||!window.claude||!window.claude.use){if(view&&!SES)view.innerHTML='';return}
 var metLog=PLEKKEN.filter(function(p){return p.log});
-var pageKey=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
+var pageKey=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||document.body.getAttribute('data-page')||'';
 function logOf(k){var p=PLEKKEN.filter(function(x){return x.key===k})[0];return p&&p.logVan?p.logVan:k}
-var KEY=logOf(SES.mgmt?(PAGE?(pageKey||(metLog.length===1?metLog[0].key:'')):''):SES.plek);
+/* management: het logboek van de afdeling op deze pagina, anders het enige logboek binnen het eigen onderdeel */
+function mgmtKey(){
+  if(pageKey)return logOf(pageKey);
+  var ks=[];PLEKKEN.forEach(function(p){if(!SES.sees(p.key))return;var k=logOf(p.key);if(ks.indexOf(k)<0&&metLog.some(function(m){return m.key===k}))ks.push(k)});
+  return ks.length===1?ks[0]:'';
+}
+var KEY=SES.mgmt?mgmtKey():logOf(SES.plek);
 var P=metLog.filter(function(p){return p.key===KEY})[0];
-/* wie dit logboek delen, bv. "Receptie en Housekeeping" */
-var SAMEN=P?[P.area].concat(PLEKKEN.filter(function(x){return x.logVan===KEY}).map(function(x){return x.area})).join(' en '):'';
-if(PAGE&&where)where.textContent=P?P.loc+' · '+SAMEN:SES.label;
+var OWN=SES.mgmt?null:PLEKKEN.filter(function(x){return x.key===SES.plek})[0],LF=OWN&&OWN.logFilter||'';
+if(PAGE&&where)where.textContent=P?(SES.mgmt?P.loc+' · Logboek':SES.label):SES.label;
 if(!P){if(view)view.innerHTML='<div class="empty"><h3>Geen logboek</h3><p>Voor deze afdeling is er geen logboek.</p></div>';return}
 if(PAGE)document.body.setAttribute('data-loc',P.loc.toLowerCase());
 var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
@@ -44,7 +51,7 @@ var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],
     MAAND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
 /* standaard afdelingen (plekken.js); Admin kan ze aanpassen (instelling afd) */
-var AFD0=C.afd0||['Algemeen'];
+var AFD0=(P&&P.logAfd)||C.afd0||['Algemeen'];
 var MAXFOTO=3,FOTOPX=800,FOTOQ=0.6;
 var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
 var toastT;
@@ -63,9 +70,9 @@ function toast(msg){
   if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');document.body.appendChild(t)}
   t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},4200);
 }
-function afd(){var a=S.cfg&&S.cfg.afd;a=Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[];return a.length?a:AFD0}
+function afd(){if(LF)return [LF];var a=S.cfg&&S.cfg.afd;a=Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[];return a.length?a:AFD0}
 function names(){var a=S.cfg&&S.cfg.to;return Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[]}
-function all(){return C.entries(S.docs,KEY)}
+function all(){var es=C.entries(S.docs,KEY);return LF?es.filter(function(x){return x.dept===LF||x.to.indexOf(LF)>=0}):es}
 
 /* ---------- concept: wat je aan het typen was blijft staan als je naar een andere pagina gaat ---------- */
 function draftGet(){try{return JSON.parse(sessionStorage.getItem('dv.lbDraft')||'null')||{}}catch(e){return {}}}
@@ -84,7 +91,7 @@ function toHtml(){
 }
 function formHtml(){
   var d=draftGet();S.to=Array.isArray(d.to)?d.to.filter(function(n){return names().indexOf(n)>=0}):[];
-  S.dept=d.dept&&typeof d.dept==='string'?d.dept:'';S.solved=typeof d.solved==='boolean'?d.solved:null;
+  S.dept=LF||(d.dept&&typeof d.dept==='string'?d.dept:'');S.solved=typeof d.solved==='boolean'?d.solved:null;
   return '<form class="lb-form" id="lb-form" novalidate>'
     +'<div class="lb-row2"><div class="field"><label for="lb-room">Kamer</label><input class="input" id="lb-room" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="hotelgast" value="'+esc(d.room||'')+'"></div>'
     +'<div class="field"><label for="lb-guest">Naam gast</label><input class="input" id="lb-guest" autocomplete="off" maxlength="80" value="'+esc(d.guest||'')+'"></div></div>'
@@ -182,7 +189,7 @@ function saveNew(){
   /* eerst de foto's (elk een eigen document), dan pas de notitie */
   Promise.all(pics.map(function(p,i){var fp='logfoto/'+KEY+'_'+id+'-'+(i+1);S.fotos[fp]=p.img;return S.db.doc(fp).set({page:KEY,img:p.img,w:p.w,h:p.h})}))
   .then(function(){return S.db.doc(path).get()}).then(function(s){return s.exists?S.db.doc(path).update(patch):S.db.doc(path).set(patch)}).then(function(){
-    draftSet(null);S.to=[];S.dept='';S.solved=null;S.pics=[];
+    draftSet(null);S.to=[];S.dept=LF;S.solved=null;S.pics=[];
     var box=$('#lb-formbox');if(box)box.innerHTML=formHtml();
     if(PAGE){S.formOpen=false;syncForm()}
     toast('Genoteerd in het logboek.');renderList(true);

@@ -3,28 +3,33 @@
    haccp:true = er zijn HACCP-registraties (leveringen, kerntemperaturen, terugkoelen, frituur);
    park:true = hier worden de parkeerplekken beheerd;
    log:true = deze plek heeft een logboek (logboek.js); logVan:'<plek>' = schrijft mee in het logboek van die plek
-     (moet ook in de database staan: voorraad_logvan in supabase/logboek-hk.sql);
+     (moet ook in de database staan: voorraad_logvan in supabase/technische-dienst.sql);
+   logFilter:'<afdeling>' = ziet in dat logboek alleen de notities voor die afdeling (afdeling of "Gericht aan");
+     de database filtert zelf (voorraad_logfilter). Zo'n plek heeft geen voorraad;
+   logAfd:[…] = de standaard afdelingen van dit logboek (anders DV_LOGBOEK.afd0; Admin kan ze aanpassen);
+   checks:false = (nog) geen checklijsten;
    kamers:true = kamercontrole en kamerborg (kamers.js);
    verkoop:true = verkoop uit de kassa naast de voorraad (verkoop.js);
    voorraad:true = deze plek telt een eigen voorraad (voorraad/?p=<key>). */
 window.DV_PLEKKEN=[
-  {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,voorraad:true},
-  {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true},
+  {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,voorraad:true,logVan:'floats-receptie'},
+  {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping',logVan:'floats-receptie'},
-  {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,voorraad:true},
-  {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true}
+  {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},
+  {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,voorraad:true,logVan:'altstadt-bar'},
+  {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}
 ];
 /* Indeling bij het inloggen: locatie › onderdeel › afdeling. Onder elk onderdeel staat ook management:
    die ziet alles van de afdelingen eronder (en bij restaurant en ALTSTADT de inkoop en het overzicht van de locatie).
    ADMIN (de plek 'management') ziet alles en beheert de medewerkers en hun codes. Rechten: supabase/medewerkers.sql. */
 window.DV_BEHEER={
-  'mgmt-floats-hotel':{loc:'FLOATS',groep:'Hotel',plekken:['floats-receptie','floats-housekeeping'],inkoop:false},
+  'mgmt-floats-hotel':{loc:'FLOATS',groep:'Hotel',plekken:['floats-receptie','floats-housekeeping','floats-technisch'],inkoop:false},
   'mgmt-floats-restaurant':{loc:'FLOATS',groep:'Restaurant',plekken:['floats-keuken','floats-bar'],inkoop:true},
   'mgmt-altstadt':{loc:'ALTSTADT',groep:'',plekken:['altstadt-keuken','altstadt-bar'],inkoop:true}
 };
 window.DV_INDELING=[
-  {loc:'FLOATS',groepen:[{label:'Hotel',items:['floats-receptie','floats-housekeeping','mgmt-floats-hotel']},
+  {loc:'FLOATS',groepen:[{label:'Hotel',items:['floats-receptie','floats-housekeeping','floats-technisch','mgmt-floats-hotel']},
                          {label:'Restaurant',items:['floats-keuken','floats-bar','mgmt-floats-restaurant']}]},
   {loc:'ALTSTADT',groepen:[{label:'',items:['altstadt-keuken','altstadt-bar','mgmt-altstadt']}]}
 ];
@@ -72,7 +77,7 @@ window.DV_DOORLOPEND={
    (of weer is opengezet). */
 window.DV_LOGBOEK={
   /* standaard afdelingen bij een notitie; Admin kan ze per logboek aanpassen (logboek/<plek>.afd) */
-  afd0:['Receptie','Housekeeping','Kamers','Ontbijt','Restaurant','Algemeen'],
+  afd0:['Receptie','Housekeeping','Kamers','Ontbijt','Restaurant','Technische dienst','Algemeen'],
   entries:function(docs,K){
     var out=[];
     Object.keys(docs||{}).forEach(function(id){
