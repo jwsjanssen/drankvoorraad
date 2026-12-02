@@ -10,7 +10,8 @@ var here=document.body.getAttribute('data-page')||(/[?&]p=([a-z0-9-]+)/.exec(loc
 var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /* start | voorraad | inkoop | temp | check | haccp | park | log | kamer | borg | verkoop */
 var base=mod==='start'?'':'../';
 /* wie is er ingelogd: een afdeling ziet alleen haar eigen plek, management alles */
-var SES=window.DV_SESSION||null,mgmt=!SES||SES.mgmt;
+var SES=window.DV_SESSION||null,mgmt=!SES||SES.mgmt,ink=!SES||SES.inkoop;
+function sees(k){return !SES||SES.sees(k)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 
 var btn=document.createElement('button');
@@ -25,12 +26,12 @@ function link(href,title,sub,cur){return '<a class="menu-link" href="'+href+'"'+
 var h='<div class="wrap"><nav class="menu-card" aria-label="Alle onderdelen">'
   +link(base||'./','Start',SES?esc(SES.label):'Overzicht',mod==='start')
   +'<div class="menu-group">Voorraad</div>'
-  +(mgmt?link(base+'overzicht/','Overzicht','In huis, ingekocht, verkocht en afwijkingen per locatie',mod==='overzicht'):'')
+  +(ink?link(base+'overzicht/','Overzicht','In huis, ingekocht, verkocht en afwijkingen per locatie',mod==='overzicht'):'')
   +link(base+'voorraad/','Voorraad tellen en bestellen',mgmt?'Kies hieronder ook direct een afdeling':'Van je eigen afdeling',mod==='voorraad'&&!here)
-  +(mgmt?link(base+'inkoop/','Inkoop uit facturen','Facturen beoordelen en alle ingekochte producten',mod==='inkoop'):'');
+  +(ink?link(base+'inkoop/','Inkoop uit facturen','Facturen beoordelen en alle ingekochte producten',mod==='inkoop'):'');
 var loc='';
 PLEKKEN.forEach(function(p){
-  if(!mgmt&&p.key!==SES.plek)return;
+  if(!sees(p.key))return;
   if(p.loc!==loc){loc=p.loc;h+='<div class="menu-group">'+esc(loc)+'</div>'}
   var cur=p.key===here;
   h+='<div class="menu-plek'+(cur?' cur':'')+'"><b>'+esc(p.area)+'</b><span class="menu-chips">'
@@ -44,7 +45,8 @@ PLEKKEN.forEach(function(p){
     +(p.haccp?chip('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'):'')
     +'</span></div>';
 });
-if(SES)h+='<div class="menu-foot"><span>Ingelogd als <b>'+esc(SES.label)+'</b></span><button type="button" class="menu-out" id="menu-out">Uitloggen</button></div>';
+if(SES&&SES.admin)h+='<div class="menu-group">Admin</div>'+link(base+'admin/','Medewerkers en codes','Wie mag waar inloggen, met een eigen code',mod==='admin');
+if(SES)h+='<div class="menu-foot"><span>Ingelogd als <b>'+(SES.naam?'<span translate="no">'+esc(SES.naam)+'</span> · ':'')+esc(SES.label)+'</b></span><button type="button" class="menu-out" id="menu-out">Uitloggen</button></div>';
 h+='</nav></div>';
 var panel=document.createElement('div');
 panel.id='menu-panel';panel.className='menu-panel';panel.hidden=true;panel.innerHTML=h;

@@ -13,8 +13,9 @@
 'use strict';
 var NAAM_MINUTEN=5,LIMIT=NAAM_MINUTEN*60000,K='dv.naam',KA='dv.naamAt',last=0;
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function personal(){return !!(get('dv.sesnaam')||get('dv.testsesnaam'))}
 function expire(){
-  if(!get(K)||Date.now()-(+get(KA)||0)<=LIMIT)return;
+  if(personal()||!get(K)||Date.now()-(+get(KA)||0)<=LIMIT)return;
   try{localStorage.removeItem(K)}catch(e){}
   [].forEach.call(document.querySelectorAll('input[autocomplete="name"]'),function(f){if(document.activeElement!==f)f.value=''});
 }
@@ -31,19 +32,24 @@ var cfg=window.DV_CONFIG||{};
 var sb=(cfg.url&&cfg.key&&window.supabase)?window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:false,autoRefreshToken:false}}):null;
 var cache={},stamp={},busy={},ver={},subs=[],waiters=[],loaded=false,loading=false,started=false,maxStamp=null;
 var PRE=(cfg.prefix||'voorraad')+'_';   /* voorraad_ op de echte site, voorraadtest_ op de testsite */
-var TOKEN_KEY=cfg.test?'dv.testtoken':'dv.token',PLEK_KEY=cfg.test?'dv.testplek':'dv.plek',token=null,plek=null,gate=null;
-try{token=localStorage.getItem(TOKEN_KEY)||null;plek=localStorage.getItem(PLEK_KEY)||null}catch(e){}
-var PLEKKEN=window.DV_PLEKKEN||[];
-function plekOk(k){return k==='management'||PLEKKEN.some(function(p){return p.key===k})}
+var TOKEN_KEY=cfg.test?'dv.testtoken':'dv.token',PLEK_KEY=cfg.test?'dv.testplek':'dv.plek',NAAM_KEY=cfg.test?'dv.testsesnaam':'dv.sesnaam',token=null,plek=null,naam=null,gate=null;
+try{token=localStorage.getItem(TOKEN_KEY)||null;plek=localStorage.getItem(PLEK_KEY)||null;naam=localStorage.getItem(NAAM_KEY)||null}catch(e){}
+var PLEKKEN=window.DV_PLEKKEN||[],BEHEER=window.DV_BEHEER||{},INDELING=window.DV_INDELING||[];
+var LOCK_MIN=5;   /* persoonlijke code: na zoveel minuten zonder tik of toets opnieuw de code (zoals de naam vroeger) */
+function plekOk(k){return k==='management'||!!BEHEER[k]||PLEKKEN.some(function(p){return p.key===k})}
 if(!plekOk(plek))plek=null;
 if(!plek)token=null;   /* een sessie van vóór het kiezen van een afdeling: opnieuw inloggen */
 
 /* ---- wie is er ingelogd en wat mag die zien ---- */
+/* ADMIN (management): alles. Management van een onderdeel (mgmt-...): de afdelingen eronder (scope).
+   sees(plek) zegt of deze sessie bij een plek mag; locs = de locaties; inkoop = inkoop en overzicht. */
 function mkSession(k){
-  if(!k)return null;
-  if(k==='management')return {plek:k,mgmt:true,loc:null,dept:null,label:'Management'};
-  var p=PLEKKEN.filter(function(x){return x.key===k})[0];
-  return {plek:k,mgmt:false,loc:p.loc.toLowerCase(),dept:k.slice(k.indexOf('-')+1),label:p.loc+' · '+p.area};
+  if(!k)return null;var s;
+  if(k==='management')s={plek:k,mgmt:true,admin:true,scope:null,locs:['floats','altstadt'],inkoop:true,loc:null,dept:null,label:'Admin'};
+  else if(BEHEER[k]){var b=BEHEER[k];s={plek:k,mgmt:true,admin:false,scope:b.plekken.slice(),locs:[b.loc.toLowerCase()],inkoop:!!b.inkoop,loc:b.loc.toLowerCase(),dept:null,label:b.loc+(b.groep?' · '+b.groep:'')+' · Management'}}
+  else{var p=PLEKKEN.filter(function(x){return x.key===k})[0];s={plek:k,mgmt:false,admin:false,scope:[k],locs:[p.loc.toLowerCase()],inkoop:false,loc:p.loc.toLowerCase(),dept:k.slice(k.indexOf('-')+1),label:p.loc+' · '+p.area}}
+  s.sees=function(x){return s.admin||s.scope.indexOf(x)>=0};
+  return s;
 }
 var bodyEl=document.body,MODULE=bodyEl.getAttribute('data-module')||(bodyEl.getAttribute('data-page')?'temp':'voorraad');
 var ROOT=MODULE==='start'?'./':'../';
@@ -55,12 +61,18 @@ function pagePlek(){
 /* een afdeling ziet de startpagina, haar eigen voorraad en de pagina's van haar eigen plek; management alles */
 function allowed(ses){
   if(!ses)return false;
-  if(ses.mgmt||MODULE==='start'||MODULE==='voorraad')return true;
-  if(MODULE==='inkoop'||MODULE==='overzicht')return false;
-  return pagePlek()===ses.plek;
+  if(MODULE==='admin')return ses.admin;
+  if(ses.admin||MODULE==='start'||MODULE==='voorraad')return true;
+  if(MODULE==='inkoop'||MODULE==='overzicht')return ses.inkoop;
+  var pp=pagePlek();
+  return ses.mgmt?(!pp||ses.sees(pp)):pp===ses.plek;
 }
-function forget(all){token=null;try{localStorage.removeItem(TOKEN_KEY);if(all)localStorage.removeItem(PLEK_KEY)}catch(e){}}
+function forget(all){if(naam)try{localStorage.removeItem('dv.naam')}catch(e){}token=null;naam=null;try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(NAAM_KEY);if(all)localStorage.removeItem(PLEK_KEY)}catch(e){}}
+/* persoonlijke code: te lang niets gedaan = opnieuw de code (behalve ADMIN) */
+function idle(){var a=0;try{a=+localStorage.getItem('dv.naamAt')||0}catch(e){}return a&&Date.now()-a>LOCK_MIN*60000}
+if(token&&naam&&plek!=='management'&&idle()){forget(false);token=null}
 var session=token?mkSession(plek):null;
+if(session&&naam){session.naam=naam;try{localStorage.setItem('dv.naam',naam)}catch(e){}}
 if(session&&!allowed(session)){location.replace(ROOT);return}
 if(session){session.logout=function(){forget(true);location.replace(ROOT)};session.root=ROOT}
 window.DV_SESSION=session;
@@ -114,6 +126,8 @@ function start(){
   if(token)load(true);else showGate();
   /* Wijzigingen van collega's komen binnen door elke 10 seconden te vragen wat er nieuw is. */
   setInterval(function(){if(!document.hidden)load(false)},10000);
+  /* persoonlijke code: na LOCK_MIN minuten niets doen opnieuw inloggen (de afdeling blijft gekozen) */
+  setInterval(function(){if(token&&naam&&plek!=='management'&&idle()){forget(false);showGate('Je was een tijdje weg. Voer je code opnieuw in.')}},15000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)load(false)});
   window.addEventListener('online',function(){load(true)});
 }
@@ -185,37 +199,43 @@ function expire(){
   forget(false);
   showGate('Je bent uitgelogd. Voer de code opnieuw in.');
 }
-/* Drie stappen: locatie (of management), afdeling, code. De laatst gekozen plek wordt onthouden,
-   zodat je op een vast apparaat alleen nog de code hoeft in te voeren. */
-var ORDER=['receptie','keuken','bar','housekeeping'];
+/* Stappen: locatie (FLOATS, ALTSTADT) of ADMIN › onderdeel (Hotel, Restaurant) › afdeling › persoonlijke code.
+   De laatst gekozen afdeling wordt onthouden, zodat je op een vast apparaat alleen nog je code invoert. */
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function itemLabel(k){if(BEHEER[k])return 'Management';var p=PLEKKEN.filter(function(x){return x.key===k})[0];return p?p.area:k}
+function whereOf(k){var r={loc:null,grp:null};INDELING.forEach(function(L){L.groepen.forEach(function(g,i){if(g.items.indexOf(k)>=0){r.loc=L.loc;r.grp=L.groepen.length>1?i:null}})});return r}
 function showGate(msg){
   if(gate){if(msg){var m=gate.querySelector('.gate-msg');if(m)m.textContent=msg}return}
-  var pick=plekOk(plek)?plek:null,loc=null,note=msg||'';
+  var pick=plekOk(plek)?plek:null,loc=null,grp=null,note=msg||'';
   gate=document.createElement('div');gate.className='gate';gate.setAttribute('role','dialog');gate.setAttribute('aria-modal','true');gate.setAttribute('aria-labelledby','gate-h');
   document.body.appendChild(gate);
-  function locs(){var a=[];PLEKKEN.forEach(function(p){if(a.indexOf(p.loc)<0)a.push(p.loc)});return a}
-  function areas(l){return PLEKKEN.filter(function(p){return p.loc===l}).sort(function(a,b){var x=ORDER.indexOf(a.key.slice(a.key.indexOf('-')+1)),y=ORDER.indexOf(b.key.slice(b.key.indexOf('-')+1));return (x<0?99:x)-(y<0?99:y)})}
+  function L(){return INDELING.filter(function(x){return x.loc===loc})[0]}
   function head(t,sub){return '<span class="brand-mark" aria-hidden="true"></span><h1 id="gate-h">'+t+'</h1>'+(sub?'<p class="muted">'+sub+'</p>':'')
     +(cfg.test?'<p class="note warn">Dit is de testversie. Wat je hier invult, komt niet op de echte site.</p>':'')}
+  function opts(list){return '<div class="gate-opts">'+list.join('')+'</div>'}
   function draw(){
     var h;
     if(pick){
       var ses=mkSession(pick);
       h='<form class="gate-card" novalidate>'+head('Inloggen','')
         +'<div class="gate-who"><b>'+esc(ses.label)+'</b><button type="button" class="gate-back" data-back>Andere afdeling</button></div>'
-        +'<div class="field"><label for="gate-code">Code'+(ses.mgmt?' van management':' van je afdeling')+'</label>'
+        +'<div class="field"><label for="gate-code">Je code</label>'
         +'<input class="input" id="gate-code" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="64" required></div>'
         +'<p class="gate-msg" role="alert">'+esc(note)+'</p><button class="btn primary" type="submit">Inloggen</button></form>';
+    }else if(loc&&(grp!=null||L().groepen.length===1)){
+      var g=L().groepen[grp==null?0:grp];
+      h='<div class="gate-card">'+head(esc(loc)+(g.label?' · '+esc(g.label):''),'Op welke afdeling werk je?')
+        +opts(g.items.map(function(k){return '<button type="button" class="btn gate-opt'+(BEHEER[k]?' gate-mgmt':'')+'" data-plek="'+k+'">'+esc(itemLabel(k))+'</button>'}))
+        +'<button type="button" class="gate-back" data-back>‹ Terug</button></div>';
     }else if(loc){
-      h='<div class="gate-card">'+head(esc(loc),'Op welke afdeling werk je?')
-        +'<div class="gate-opts">'+areas(loc).map(function(p){return '<button type="button" class="btn gate-opt" data-plek="'+p.key+'">'+esc(p.area)+'</button>'}).join('')+'</div>'
+      h='<div class="gate-card">'+head(esc(loc),'Waar werk je?')
+        +opts(L().groepen.map(function(g,i){return '<button type="button" class="btn gate-opt" data-grp="'+i+'">'+esc(g.label)+'</button>'}))
         +'<button type="button" class="gate-back" data-back>‹ Terug</button></div>';
     }else{
       h='<div class="gate-card">'+head('Inloggen','Kies eerst waar je werkt.')
         +(note?'<p class="gate-msg" role="alert">'+esc(note)+'</p>':'')
-        +'<div class="gate-opts">'+locs().map(function(l){return '<button type="button" class="btn gate-opt gate-loc" data-gloc="'+esc(l)+'" data-loc="'+esc(l.toLowerCase())+'">'+esc(l)+'</button>'}).join('')
-        +'<button type="button" class="btn gate-opt gate-mgmt" data-plek="management">Management</button></div></div>';
+        +opts(INDELING.map(function(x){return '<button type="button" class="btn gate-opt gate-loc" data-gloc="'+esc(x.loc)+'" data-loc="'+esc(x.loc.toLowerCase())+'">'+esc(x.loc)+'</button>'})
+          .concat(['<button type="button" class="btn gate-opt gate-mgmt" data-plek="management">Admin</button>']))+'</div>';
     }
     gate.innerHTML=h;
     var f=gate.querySelector('#gate-code')||gate.querySelector('.gate-opt');
@@ -223,8 +243,13 @@ function showGate(msg){
   }
   gate.addEventListener('click',function(ev){
     var b=ev.target.closest('button');if(!b)return;
-    if(b.hasAttribute('data-back')){if(pick){var s0=mkSession(pick);loc=s0.mgmt?null:PLEKKEN.filter(function(p){return p.key===pick})[0].loc;pick=null}else loc=null;note='';draw();return}
-    if(b.hasAttribute('data-gloc')){loc=b.getAttribute('data-gloc');note='';draw();return}
+    if(b.hasAttribute('data-back')){
+      if(pick){var w=whereOf(pick);loc=w.loc;grp=w.grp;pick=null}
+      else if(grp!=null)grp=null;
+      else loc=null;
+      note='';draw();return}
+    if(b.hasAttribute('data-gloc')){loc=b.getAttribute('data-gloc');grp=null;note='';draw();return}
+    if(b.hasAttribute('data-grp')){grp=+b.getAttribute('data-grp');note='';draw();return}
     if(b.hasAttribute('data-plek')){pick=b.getAttribute('data-plek');note='';draw();return}
   });
   gate.addEventListener('submit',function(ev){
@@ -237,7 +262,8 @@ function showGate(msg){
       if(r.error)throw r.error;
       var d=r.data||{};
       if(d.ok&&d.token){
-        try{localStorage.setItem(TOKEN_KEY,d.token);localStorage.setItem(PLEK_KEY,want)}catch(e){}
+        try{localStorage.setItem(TOKEN_KEY,d.token);localStorage.setItem(PLEK_KEY,want);localStorage.setItem('dv.naamAt',String(Date.now()));
+          if(d.naam){localStorage.setItem(NAAM_KEY,d.naam);localStorage.setItem('dv.naam',d.naam)}else{localStorage.removeItem(NAAM_KEY);localStorage.removeItem('dv.naam')}}catch(e){}
         /* opnieuw laden, zodat elke pagina weet wie er is ingelogd; een pagina die niet bij deze afdeling hoort gaat naar de startpagina */
         if(allowed(mkSession(want)))location.reload();else location.replace(ROOT);
         return;
@@ -272,6 +298,15 @@ if(cfg.test){
   document.title='TEST · '+document.title;
 }
 var caps={db:sb?{doc:doc,collection:collection}:null,user:user,downloads:downloads};
+/* ADMIN: medewerkers en codes beheren (functies voorraad_admin_*; de database controleert zelf of dit ADMIN is) */
+if(sb&&session&&session.admin)caps.admin={call:function(fn,args){
+  return sb.rpc(PRE+'admin_'+fn,Object.assign({p_token:token},args||{})).then(function(r){if(r.error){if(noAccess(r.error))expire();throw toErr(r.error)}return r.data})}};
+/* Ingelogd met een persoonlijke code: de naam is bekend. Elk naamveld krijgt die naam en wordt verborgen. */
+if(session&&session.naam){
+  bodyEl.classList.add('has-naam');
+  var fillNaam=function(){[].forEach.call(document.querySelectorAll('input[autocomplete="name"]'),function(f){if(f.value!==session.naam)f.value=session.naam})};
+  fillNaam();new MutationObserver(fillNaam).observe(bodyEl,{childList:true,subtree:true});
+}
 /* niet ingelogd: meteen het inlogscherm, ook op een pagina die zelf geen gegevens ophaalt */
 if(sb&&!token)showGate();
 window.claude={use:function(n){return Promise.resolve(caps[n]||null)}};

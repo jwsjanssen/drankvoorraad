@@ -17,7 +17,7 @@ var COLS=['check','checklog','park','parklog','temp','templog','logboek','kamer'
 COLS.forEach(function(c){D[c]={}});
 /* welke afdeling staat open: een afdeling altijd zichzelf, management kiest er één of ziet ze allemaal */
 var VIEWKEY=SES.mgmt?((/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||''):SES.plek;
-if(!PLEKKEN.some(function(p){return p.key===VIEWKEY}))VIEWKEY='';
+if(!PLEKKEN.some(function(p){return p.key===VIEWKEY&&SES.sees(p.key)}))VIEWKEY='';
 
 function p2(n){return (n<10?'0':'')+n}
 function ymd(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
@@ -230,10 +230,11 @@ function renderPlek(p){
 }
 function chip(href,label,cls,txt){return '<a class="menu-chip ovchip'+(cls?' '+cls:'')+'" href="'+href+'">'+esc(label)+(txt?' <b>'+esc(txt)+'</b>':'')+'</a>'}
 function renderAll(){
-  var h='<section class="stack"><div><h2>Management</h2><span class="muted">Alle locaties en afdelingen · '+esc(dayLabel(today()))+'</span></div>'
-    +'<div class="tiles">'+tile('voorraad/','Voorraad','Tellen, bestellen en producten, per locatie en afdeling')+tile('inkoop/','Inkoop uit facturen','Nieuwe producten en prijzen beoordelen')+'</div></section>';
+  var h='<section class="stack"><div><h2>'+(SES.admin?'Management':esc(SES.label))+'</h2><span class="muted">'+(SES.admin?'Alle locaties en afdelingen':'Jouw afdelingen')+' · '+esc(dayLabel(today()))+'</span></div>'
+    +'<div class="tiles">'+(SES.inkoop?tile('overzicht/','Overzicht','In huis, ingekocht, verkocht en afwijkingen per locatie'):'')+tile('voorraad/','Voorraad','Tellen, bestellen en producten, per locatie en afdeling')+(SES.inkoop?tile('inkoop/','Inkoop uit facturen','Nieuwe producten en prijzen beoordelen'):'')+(SES.admin?tile('admin/','Medewerkers en codes','Wie mag waar inloggen, met een eigen code'):'')+'</div></section>';
   var loc='';
   PLEKKEN.forEach(function(p){
+    if(!SES.sees(p.key))return;
     if(p.loc!==loc){if(loc)h+='</div></section>';loc=p.loc;h+='<section class="stack"><h3>'+esc(loc)+'</h3><div class="card plekcard">'}
     var s=ready?summary(p):null,c='';
     if(p.park){var k=s&&s.park,ko=k?k.bad+k.act+k.out+(k.key?1:0):0,kb=k?k.bad+(k.key==='gemist'?1:0):0;c+=chip('parkeren/?p='+p.key,'Parkeren',!s?'':kb?'bad':ko?'warn':'good',!s?'':ko?ko+' open':'✓')}
@@ -254,7 +255,7 @@ function renderAll(){
 function render(){
   var p=PLEKKEN.filter(function(x){return x.key===VIEWKEY})[0];
   view.innerHTML=(p?renderPlek(p):SES.mgmt?renderAll():'<section class="stack"><div><h2>'+esc(SES.label)+'</h2></div><div class="tiles">'+tile('voorraad/','Voorraad','Tellen, bestellen en de producten van je afdeling')+'</div></section>')
-    +'<p class="muted startfoot">Ingelogd als <b>'+esc(SES.label)+'</b>. <button type="button" class="linkbtn" id="uitloggen">Uitloggen of andere afdeling</button></p>';
+    +'<p class="muted startfoot">Ingelogd als <b>'+(SES.naam?'<span translate="no">'+esc(SES.naam)+'</span> · ':'')+esc(SES.label)+'</b>. <button type="button" class="linkbtn" id="uitloggen">Uitloggen of andere afdeling</button></p>';
 }
 view.addEventListener('click',function(ev){if(ev.target.closest('#uitloggen'))SES.logout()});
 render();

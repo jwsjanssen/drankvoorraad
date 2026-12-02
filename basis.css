@@ -384,3 +384,6 @@ table.soptab{width:100%;border-collapse:collapse;font-size:14px}
 .ptbl .r{text-align:right;white-space:nowrap}
 .ptbl td.bad{color:var(--bad);font-weight:700}.ptbl td.warn{color:var(--warn);font-weight:700}
 @media (max-width:520px){.ptbl{font-size:13px}.ptbl th,.ptbl td{padding-left:7px;padding-right:7px}}
+/* Ingelogd met een persoonlijke code: naamvelden zijn al ingevuld en blijven verborgen (backend.js). */
+.has-naam .field:has(> input[autocomplete="name"]){display:none}
+.has-naam .card:has(> .field:only-child > input[autocomplete="name"]){display:none}

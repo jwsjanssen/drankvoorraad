@@ -11,11 +11,11 @@
 var SES=window.DV_SESSION||null,K=window.DV_KADE,CATS=window.DV_CATS||[];
 var view=document.getElementById('view');
 if(!SES){view.innerHTML='';return}
-var LOCS={floats:'FLOATS',altstadt:'ALTSTADT'},DEPTS=[['bar','Bar'],['keuken','Keuken']];
+var LOCS=(function(){var a={floats:'FLOATS',altstadt:'ALTSTADT'},o={};(SES.locs||Object.keys(a)).forEach(function(l){if(a[l])o[l]=a[l]});return o})(),DEPTS=[['bar','Bar'],['keuken','Keuken']];
 var MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],DAGEN=['zo','ma','di','wo','do','vr','za'];
 function ls(k,v){try{if(v===undefined)return localStorage.getItem('dv.'+k);localStorage.setItem('dv.'+k,v)}catch(e){return null}}
 var S={db:null,catalog:{},counts:{},logs:{},vk:{},ready:{n:false,c:false,l:false,v:false},
-  loc:LOCS[ls('ov.loc')]?ls('ov.loc'):'floats',per:'30',view:'overzicht',dept:'all',q:'',afw:false,all:false};
+  loc:LOCS[ls('ov.loc')]?ls('ov.loc'):Object.keys(LOCS)[0],per:'30',view:'overzicht',dept:'all',q:'',afw:false,all:false};
 
 function $(s,r){return (r||document).querySelector(s)}
 function $all(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}

@@ -230,6 +230,8 @@ var LOCS={floats:"FLOATS",altstadt:"ALTSTADT"};
 /* Ingelogd als afdeling: alleen de eigen locatie en de eigen afdeling. Management kan wisselen. */
 var SES=window.DV_SESSION||null,LOCKED=!!(SES&&!SES.mgmt&&SES.loc&&LOCS[SES.loc]);
 if(LOCKED){var onlyLoc={};onlyLoc[SES.loc]=LOCS[SES.loc];LOCS=onlyLoc}
+/* management van één onderdeel: alleen de eigen locatie */
+else if(SES&&SES.mgmt&&!SES.admin&&SES.locs){var myLocs={};SES.locs.forEach(function(l){if(LOCS[l])myLocs[l]=LOCS[l]});if(Object.keys(myLocs).length)LOCS=myLocs}
 /* Afdelingen: elke afdeling heeft per locatie een eigen voorraad en eigen tellingen. Een product zonder afdeling hoort bij de bar. */
 var DEPTS=window.DV_DEPTS||[{key:"bar",label:"Bar"}];
 function deptOf(p){return (p&&p.dept)||"bar"}

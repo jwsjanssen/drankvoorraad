@@ -10,7 +10,8 @@ De toegangscode van de testsite stel je apart in:  select public.voorraadtest_co
 """
 import os, sys
 here = os.path.dirname(os.path.abspath(__file__))
-sql = open(os.path.join(here, 'schema.sql'), encoding='utf-8').read().replace('voorraad_', 'voorraadtest_')
+naam = sys.argv[sys.argv.index('--bestand') + 1] if '--bestand' in sys.argv else 'schema.sql'
+sql = open(os.path.join(here, naam), encoding='utf-8').read().replace('voorraad_', 'voorraadtest_')
 if '--kopie' in sys.argv:
     sql = """-- Testgegevens vervangen door een verse kopie van de echte gegevens.
 delete from public.voorraadtest_docs_history;

@@ -15,6 +15,8 @@
 (function(){
 'use strict';
 var LOCS={floats:'FLOATS',altstadt:'ALTSTADT',onbekend:'Geen locatie'};
+/* management van één locatie (restaurant FLOATS, ALTSTADT): alleen die locatie */
+var SES0=window.DV_SESSION;if(SES0&&!SES0.admin&&SES0.locs){var L0={};SES0.locs.forEach(function(l){if(LOCS[l])L0[l]=LOCS[l]});LOCS=L0}
 var DEPTS=window.DV_DEPTS||[{key:'bar',label:'Bar'},{key:'keuken',label:'Keuken'}];
 var GROUPS=window.DV_CATGROUPS||[],CATS=window.DV_CATS||[];
 var VIEWS=['beoordelen','verwerkt','overig','producten'];
@@ -23,7 +25,7 @@ var MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'
 var ALIAS={'g-b-yerseke':'g-b','heineken-en-sligro':'sligro','heineken':'sligro','rombouts-den-leeuw':'rombouts'};
 var ABBR={FL:'fles',BL:'blik',ZK:'zak',PK:'pak',DS:'doos',PT:'pot',EM:'emmer',KP:'pak',BK:'bak',ST:'stuk',VT:'fust',KR:'krat',TR:'tray',RL:'rol',TB:'tube',BS:'bus',KK:'koker',CN:'can'};
 
-var S={db:null,view:'beoordelen',loc:'floats',cat:{},catOk:{},cfg:{},logs:{},logsOk:false,counts:{},open:null,busy:false,pq:'',per:'90',prq:''};
+var S={db:null,view:'beoordelen',loc:Object.keys(LOCS)[0],cat:{},catOk:{},cfg:{},logs:{},logsOk:false,counts:{},open:null,busy:false,pq:'',per:'90',prq:''};
 var chain={},toastT,idxCache={};
 
 /* ---------- hulpjes ---------- */
@@ -477,7 +479,7 @@ window.claude.use('db').then(function(db){
   db.collection('inkooplog').limit(1000).onSnapshot(function(qs){
     var o={};qs.docs.forEach(function(d){o[d.id]=d.data()});
     S.logs=o;S.logsOk=true;
-    if(!pending(S.loc).length&&S.view==='beoordelen'){var alt=['floats','altstadt','onbekend'].filter(function(l){return pending(l).length})[0];if(alt&&!S.switched){S.loc=alt}}
+    if(!pending(S.loc).length&&S.view==='beoordelen'){var alt=Object.keys(LOCS).filter(function(l){return pending(l).length})[0];if(alt&&!S.switched){S.loc=alt}}
     S.switched=true;render(true);
   });
 });

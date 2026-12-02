@@ -14,6 +14,19 @@ window.DV_PLEKKEN=[
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,voorraad:true},
   {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true}
 ];
+/* Indeling bij het inloggen: locatie › onderdeel › afdeling. Onder elk onderdeel staat ook management:
+   die ziet alles van de afdelingen eronder (en bij restaurant en ALTSTADT de inkoop en het overzicht van de locatie).
+   ADMIN (de plek 'management') ziet alles en beheert de medewerkers en hun codes. Rechten: supabase/medewerkers.sql. */
+window.DV_BEHEER={
+  'mgmt-floats-hotel':{loc:'FLOATS',groep:'Hotel',plekken:['floats-receptie','floats-housekeeping'],inkoop:false},
+  'mgmt-floats-restaurant':{loc:'FLOATS',groep:'Restaurant',plekken:['floats-keuken','floats-bar'],inkoop:true},
+  'mgmt-altstadt':{loc:'ALTSTADT',groep:'',plekken:['altstadt-keuken','altstadt-bar'],inkoop:true}
+};
+window.DV_INDELING=[
+  {loc:'FLOATS',groepen:[{label:'Hotel',items:['floats-receptie','floats-housekeeping','mgmt-floats-hotel']},
+                         {label:'Restaurant',items:['floats-keuken','floats-bar','mgmt-floats-restaurant']}]},
+  {loc:'ALTSTADT',groepen:[{label:'',items:['altstadt-keuken','altstadt-bar','mgmt-altstadt']}]}
+];
 
 /* Afdelingen en productcategorieën, gedeeld door de voorraad en de inkoop uit facturen.
    Een product zonder afdeling hoort bij de bar (zo is de drankvoorraad begonnen). */
