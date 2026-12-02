@@ -5,6 +5,10 @@
   python3 tools/inkoop-aanleveren.py --live facturen.json            aanleveren aan de echte site
   python3 tools/inkoop-aanleveren.py --bekend                        tonen wat al bekend is (producten, facturen)
   python3 tools/inkoop-aanleveren.py --droog facturen.json           alleen controleren, niets versturen
+  python3 tools/inkoop-aanleveren.py --live --verwerk                alleen automatisch verwerken (zonder aanleveren)
+
+Na het aanleveren verwerkt tools/inkoop-verwerken.js automatisch: facturen met alleen bekende producten worden
+goedgekeurd, diensten en onleesbare bonnen gaan naar Overig, en de geleverde aantallen komen bij de juiste telling.
 
 De sleutel staat in ~/.kadehoreca/inkoop-test.key of inkoop-live.key (maken: tools/inkoop-sleutel.py).
 Een factuur die al is aangeleverd wordt overgeslagen; opnieuw uitvoeren kan dus zonder schade.
@@ -116,6 +120,19 @@ def omzetten(d):
     return 'inkooplog/%s_%s' % (loc, week), fid, doc
 
 
+def verwerken():
+    import subprocess
+    r = subprocess.run(['node', os.path.join(HERE, 'inkoop-verwerken.js')] + (['--live'] if LIVE else []),
+                       capture_output=True, text=True, timeout=600)
+    print((r.stdout or '').strip() or (r.stderr or '').strip())
+    if r.returncode != 0:
+        # het aanleveren zelf is dan wel gelukt; de volgende ronde probeert het verwerken opnieuw
+        print('LET OP: automatisch verwerken is niet gelukt (het aanleveren wel): ' + (r.stderr or '').strip()[:300])
+
+
+if '--verwerk' in flags:
+    verwerken()
+    sys.exit(0)
 if '--bekend' in flags:
     print(json.dumps(rpc('inkoop_bekend', {'p_sleutel': sleutel()}), ensure_ascii=False))
     sys.exit(0)
@@ -140,3 +157,5 @@ for d in docs:
     r = rpc('inkoop_aanleveren', {'p_sleutel': key, 'p_path': pad, 'p_fid': fid, 'p_doc': doc})
     tel[r.get('status', '?')] = tel.get(r.get('status', '?'), 0) + 1
 print(('TEST' if not LIVE else 'ECHT') + ': %d documenten, %d toegevoegd, %d bestonden al' % (len(docs), tel['toegevoegd'], tel['bestaat']))
+if key is not None:
+    verwerken()

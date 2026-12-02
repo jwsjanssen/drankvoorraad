@@ -309,7 +309,10 @@ function cnt(loc,week){
   var c=Object.assign({loc:loc,week:week,status:'open'},b||{});
   c.qty=Object.assign({},b&&b.qty,o&&o.qty);
   /* geleverd: zelf ingevuld (innm) gaat voor, anders uit de goedgekeurde facturen (innf) */
-  var man=Object.assign({},b&&b.inn,o&&o.inn);c.innm=man;c.innf=K.factInn(b);c.inn=Object.assign({},c.innf);
+  var man=Object.assign({},b&&b.inn,o&&o.inn);c.innm=man;c.innf=K.factInn(b);
+  /* leveringen die in open tellingen tussen de vorige telling en deze staan (bv. de keuken telt eens per maand) */
+  var pv=prevDone(loc,week),st=K.strayInn(S.counts,loc,S.dept,pv&&pv.week,week);Object.keys(st).forEach(function(k){c.innf[k]=Math.round(((c.innf[k]||0)+st[k])*10000)/10000});
+  c.inn=Object.assign({},c.innf);
   Object.keys(man).forEach(function(k){if(typeof man[k]==='number')c.inn[k]=man[k]});c._eff=true;
   return c;
 }
@@ -323,7 +326,7 @@ function n0(v){return typeof v==='number'?v:0}
 /* per product: begin + geleverd - eind = verbruik */
 function analyse(loc,c,prev){
   var it=itemsOf(loc),ids={},rows=[],gap=prev?Math.max(1,weeksBetween(prev.week,c.week)):null;
-  if(!c._eff)c=Object.assign({},c,{inn:K.effInn(c),_eff:true});
+  if(!c._eff)c=Object.assign({},c,{inn:K.effInn(c,S.counts),_eff:true});
   Object.keys(it).forEach(function(id){if(it[id]&&it[id].active!==false&&it[id].count!==false)ids[id]=1});
   [c.qty,c.inn,prev&&prev.qty].forEach(function(m){if(m)Object.keys(m).forEach(function(id){if(n0(m[id])>0&&it[id])ids[id]=1})});
   Object.keys(ids).forEach(function(id){
@@ -483,7 +486,7 @@ function renderTellen(){
   if(!list.length)h+='<div class="empty"><h3>Nog geen producten voor '+esc(LOCS[loc])+'</h3><p>Voeg producten toe op het tabblad Producten. Daarna kun je hier tellen.</p></div>';
   h+='</section>';
   if(list.length){
-    h+='<details class="help card"'+(ls('help')==='0'?'':' open')+'><summary>Zo werkt de wekelijkse telling</summary><ol>'
+    h+='<details class="help card"'+(ls('help')==='0'?'':' open')+'><summary>'+(K.telFreq(S.dept)==='maand'?'Zo werkt de maandelijkse telling':'Zo werkt de wekelijkse telling')+'</summary><ol>'
       +'<li><b>Leveringen controleren.</b> Wat op goedgekeurde facturen staat, is al ingevuld. Vul alleen aan wat er zonder factuur is binnengekomen, per krat, doos of fust.</li>'
       +'<li><b>Voorraad tellen.</b> Tel per product wat er staat, in losse flessen. Een aangebroken fles of fust schat je in tienden: 2,4 is twee volle en één van 40%. Een aangebroken fust kun je ook wegen: tik bij het fust op Wegen.</li>'
       +'<li><b>Afronden.</b> Druk op Afronden als alles geteld is. Pas dan telt de week mee in het overzicht en de bestellijst.</li>'
@@ -601,7 +604,7 @@ function openFinish(){
   var h='<h2>Week '+weekNo(S.week)+' afronden</h2><p class="muted" style="margin:0">'+esc(LOCS[loc])+' · '+(list.length-miss.length)+' van '+list.length+' producten geteld.</p>';
   if(miss.length)h+='<div class="note warn"><b>'+miss.length+' niet geteld.</b> Die worden als 0 opgeslagen: '+esc(miss.slice(0,6).map(function(x){return x.p.name}).join(', '))+(miss.length>6?' en '+(miss.length-6)+' andere':'')+'.</div>';
   if(neg.length)h+='<div class="note warn"><b>Meer geteld dan er kan zijn bij '+neg.length+' product'+(neg.length>1?'en':'')+'.</b> Meestal een levering die nog niet is ingevoerd: '+esc(neg.slice(0,5).join(', '))+(neg.length>5?' …':'')+'.</div>';
-  if(prev&&!anyIn)h+='<div class="note warn">Er zijn deze week geen leveringen ingevoerd. Klopt dat? Zonder leveringen valt het verbruik te laag uit.</div>';
+  if(prev&&!anyIn)h+='<div class="note warn">Er zijn sinds de vorige telling geen leveringen ingevoerd. Klopt dat? Zonder leveringen valt het verbruik te laag uit.</div>';
   h+='<div class="field"><label for="f-naam">Je naam</label><input class="input" id="f-naam" autocomplete="name" value="'+esc(ls('naam')||'')+'"><small>Zo is te zien wie de telling heeft afgerond. Wordt op dit apparaat onthouden.</small></div>';
   h+='<div class="field"><label for="f-omzet">Drankomzet deze week, excl. btw (optioneel)</label><input class="input" id="f-omzet" inputmode="decimal" placeholder="bv. 8450" value="'+(typeof c.omzet==='number'?inStr(c.omzet):'')+'"><small>Uit de kassa (Lightspeed / WaiterPro). Daarmee rekent het overzicht het drankkostenpercentage uit.</small></div>'
     +'<div class="field"><label for="f-note">Opmerking (optioneel)</label><input class="input" id="f-note" placeholder="bv. feest zaterdag, breuk 2 flessen cava" value="'+esc(c.note||'')+'"></div>'
@@ -685,7 +688,7 @@ function renderOverzicht(){
   var np=prodList(loc).filter(function(x){return typeof x.p.price!=='number'}),es=prodList(loc).filter(function(x){return x.p.est});
   if(np.length)sig.push(['warn','Prijs ontbreekt','Zonder inkoopprijs tellen deze niet mee in de waarde: '+esc(np.map(function(x){return x.p.name}).join(', '))+'. Vul de prijs in bij Producten.']);
   if(es.length)sig.push(['','Schatting','Inkoopprijs is een schatting, controleer met de factuur: '+esc(es.map(function(x){return x.p.name}).join(', '))+'.']);
-  d.forEach(function(c,i){if(i&&weeksBetween(d[i-1].week,c.week)>1&&i>=d.length-4)sig.push(['','Gat','Tussen week '+weekNo(d[i-1].week)+' en week '+weekNo(c.week)+' is niet geteld. Het verbruik over die periode is gelijkmatig over de weken verdeeld.'])});
+  var gapMax=K.telFreq(S.dept)==='maand'?6:1;d.forEach(function(c,i){if(i&&weeksBetween(d[i-1].week,c.week)>gapMax&&i>=d.length-4)sig.push(['','Gat','Tussen week '+weekNo(d[i-1].week)+' en week '+weekNo(c.week)+' is niet geteld. Het verbruik over die periode is gelijkmatig over de weken verdeeld.'])});
   h+='<div class="card stack"><h3>Aandachtspunten</h3>'+(sig.length?'<div class="sig">'+sig.map(function(s){return '<div class="sig-item"><span class="pill '+s[0]+'">'+esc(s[1])+'</span><span>'+s[2]+'</span></div>'}).join('')+'</div>':'<p class="muted" style="margin:0">Geen bijzonderheden in de laatste telling.</p>')+'</div>';
   /* per categorie */
   var cat={},tu=0;A.rows.forEach(function(r){var k=r.p.cat;cat[k]=cat[k]||{v:0,u:0};cat[k].v+=r.value;cat[k].u+=r.usageValue;});

@@ -53,7 +53,7 @@ function deptInfo(dept){
     Object.keys(q).forEach(function(id){var a=q[id];if(typeof a!=='number'||!(a>0))return;var pr=priceOf(last.c,id);o.n++;if(pr==null){var p=prod(id);if(p)o.noPrice.push(p.name)}else o.val+=a*pr});
   }
   if(last&&prev){
-    var b=prev.c.qty||{},e=last.c.qty||{},inn=K.effInn(last.c),ids={},u=0;
+    var b=prev.c.qty||{},e=last.c.qty||{},inn=K.effInn(last.c,S.counts),ids={},u=0;
     [b,e,inn].forEach(function(m){Object.keys(m).forEach(function(id){ids[id]=1})});
     Object.keys(ids).forEach(function(id){
       if(typeof e[id]!=='number')return;var p=prod(id);if(!p)return;
@@ -113,7 +113,7 @@ function afwijkingen(info,P){
     var o=info[D[0]];
     if(!o.last){add('warn',D[0],'<span>Nog geen afgeronde telling.</span>',tel(D[0]),'Tellen');return}
     var ago=Math.floor((now-Date.parse(o.last.at))/86400000);
-    if(ago>14)add('warn',D[0],'<span>De laatste telling is '+ago+' dagen geleden.</span>',tel(D[0]),'Tellen');
+    var mnd=K.telFreq(D[0])==='maand';if(ago>(mnd?38:10))add('warn',D[0],'<span>De laatste telling is '+ago+' dagen geleden.</span> <span>'+(mnd?'De keuken telt eens per maand.':'De bar telt elke week.')+'</span>',tel(D[0]),'Tellen');
     if(o.neg.length){o.neg.sort(function(a,b){return a.act-b.act});
       add('bad',D[0],'<span>Meer geteld dan er kon zijn bij '+o.neg.length+' producten (week '+wk(o.last.week)+'):</span> '+o.neg.slice(0,4).map(function(x){return nm(x.p.name)+' ('+num(x.act)+')'}).join(', ')+(o.neg.length>4?' …':'.')+' <span>Vaak is een levering niet ingevuld of een telling verkeerd.</span>',tel(D[0]),'Bekijken')}
     /* geleverd zelf ingevuld, maar anders dan de facturen */

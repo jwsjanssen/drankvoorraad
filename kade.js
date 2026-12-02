@@ -4,8 +4,10 @@
      Hoeveelheid in tel-eenheden = aantal × f; kosten = regelbedrag excl. btw (korting zit erin).
    - Gemiddelde inkoopprijs = totaal regelbedrag ÷ totaal tel-eenheden over de laatste 90 dagen (gewogen).
    - Geleverd bij een telling: wat het team zelf invult (inn) gaat voor; anders wat de goedgekeurde facturen
-     erbij hebben gezet (fact:{<factuur>:{<product>:aantal}}). */
-(function(){
+     erbij hebben gezet (fact:{<factuur>:{<product>:aantal}}). Een levering na de laatste telling staat bij de
+     eerstvolgende week; wordt er later geteld (de keuken telt eens per maand), dan telt alles uit de open
+     tellingen tussen de vorige en deze telling mee (strayInn), en zet tools/inkoop-verwerken.js het daarna goed. */
+(function(G){
 'use strict';
 function slug(s){return String(s==null?'':s).normalize('NFKD').replace(/[^\x00-\x7F]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')}
 function unitKey(u){return String(u||'stuk').toLowerCase().replace(/,/g,'.').replace(/\s+/g,'').replace(/^(flesje|fles)(\d)/,'fles$2')}
@@ -18,12 +20,32 @@ function weekIdOf(d){var mon=monUTC(d),th=new Date(mon.getTime()+3*86400000),y=t
 function todayWeek(){var n=new Date();return weekIdOf(new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())))}
 function weekStart(w){var m=/^(\d{4})-W(\d{2})$/.exec(w||'');if(!m)return null;var mon1=monUTC(new Date(Date.UTC(+m[1],0,4)));return new Date(mon1.getTime()+(+m[2]-1)*WEEK).toISOString()}
 function deptOf(p){return (p&&p.dept)||'bar'}
+/* hoe vaak een afdeling telt: 'week' (bar) of 'maand' (keuken); zie DV_DEPTS in plekken.js */
+function telFreq(dept){var d=(G.DV_DEPTS||[]).filter(function(x){return x.key===(dept||'bar')})[0];return d&&d.tel==='maand'?'maand':'week'}
+/* telt deze afdeling haar voorraad (bar, keuken)? andere afdelingen krijgen geen geleverde aantallen */
+function counted(dept){return (G.DV_DEPTS||[]).some(function(x){return x.key===(dept||'bar')&&!!x.tel})}
+function nextWeek(w){var s=weekStart(w);return s?weekIdOf(new Date(Date.parse(s)+WEEK)):null}
 function countId(loc,dept,week){return loc+(dept&&dept!=='bar'?'-'+dept:'')+'_'+week}
 
 /* geleverd volgens de facturen, per product */
 function factInn(c){var o={},f=c&&c.fact;if(f&&typeof f==='object')Object.keys(f).forEach(function(fid){var m=f[fid];if(m&&typeof m==='object')Object.keys(m).forEach(function(pid){if(typeof m[pid]==='number')o[pid]=r4((o[pid]||0)+m[pid])})});return o}
 /* geleverd zoals het meetelt: zelf ingevuld gaat voor, anders uit de facturen */
-function effInn(c){var o=factInn(c),m=(c&&c.inn)||{};Object.keys(m).forEach(function(pid){if(typeof m[pid]==='number')o[pid]=m[pid]});return o}
+/* geleverd volgens de facturen in open (niet afgeronde) tellingen ná week `from` en vóór week `to` */
+function strayInn(counts,loc,dept,from,to){
+  var o={};if(!from||!to)return o;
+  Object.keys(counts||{}).forEach(function(id){var c=counts[id];
+    if(!c||c.loc!==loc||(c.dept||'bar')!==(dept||'bar')||c.status==='done'||!c.week||id!==countId(loc,dept,c.week)||!(c.week>from&&c.week<to))return;
+    var f=factInn(c);Object.keys(f).forEach(function(pid){o[pid]=r4((o[pid]||0)+f[pid])})});
+  return o;
+}
+/* geleverd zoals het meetelt: zelf ingevuld gaat voor, anders uit de facturen; met `counts` erbij ook wat in
+   open tellingen tussen de vorige afgeronde telling en deze staat */
+function effInn(c,counts){
+  var o=factInn(c),m=(c&&c.inn)||{};
+  if(counts&&c&&c.week){var d=doneCounts(counts,c.loc,c.dept),prev=null;d.forEach(function(x){if(x.week<c.week)prev=x});
+    if(prev){var s=strayInn(counts,c.loc,c.dept,prev.week,c.week);Object.keys(s).forEach(function(pid){o[pid]=r4((o[pid]||0)+s[pid])})}}
+  Object.keys(m).forEach(function(pid){if(typeof m[pid]==='number')o[pid]=m[pid]});return o;
+}
 
 /* afgeronde tellingen van een locatie en afdeling, oud naar nieuw */
 function doneCounts(counts,loc,dept){
@@ -33,11 +55,14 @@ function doneCounts(counts,loc,dept){
     .sort(function(a,b){return a.week<b.week?-1:1});
 }
 /* bij welke telling hoort een levering van deze datum: de eerste afgeronde telling erna; ligt hij vóór de
-   allereerste telling, dan zit hij al in de beginvoorraad (null); na de laatste telling: de telling van deze week */
+   allereerste telling, dan zit hij al in de beginvoorraad (null); na de laatste telling: de telling van deze week,
+   maar nooit de week van die laatste telling zelf (die is al afgerond) */
 function targetWeek(counts,loc,dept,date){
   var d=doneCounts(counts,loc,dept),day=String(date||'').slice(0,10);
+  if(!d.length)return null;   /* nog nooit geteld: alles zit straks in de eerste telling */
   for(var i=0;i<d.length;i++){var cl=String(d[i].at).slice(0,10);if(day<=cl){if(i===0)return null;return d[i].week}}
-  return todayWeek();
+  var tw=todayWeek(),nw=d.length?nextWeek(d[d.length-1].week):null;
+  return nw&&nw>tw?nw:tw;
 }
 
 /* alle goedgekeurde inkoopregels van een locatie */
@@ -65,6 +90,6 @@ function dupGroups(items){
   var g={};Object.keys(items||{}).forEach(function(id){var p=items[id];if(!p||typeof p!=='object'||p.active===false||p.mergedInto)return;var k=deptOf(p)+'#'+mergeKey(p);(g[k]=g[k]||[]).push(id)});
   return Object.keys(g).filter(function(k){return g[k].length>1}).map(function(k){return g[k]});
 }
-window.DV_KADE={slug:slug,unitKey:unitKey,mergeKey:mergeKey,n0:n0,weekIdOf:weekIdOf,todayWeek:todayWeek,weekStart:weekStart,deptOf:deptOf,countId:countId,
+G.DV_KADE={slug:slug,telFreq:telFreq,counted:counted,nextWeek:nextWeek,strayInn:strayInn,unitKey:unitKey,mergeKey:mergeKey,n0:n0,weekIdOf:weekIdOf,todayWeek:todayWeek,weekStart:weekStart,deptOf:deptOf,countId:countId,
   factInn:factInn,effInn:effInn,doneCounts:doneCounts,targetWeek:targetWeek,purchases:purchases,avgCost:avgCost,dupGroups:dupGroups};
-})();
+})(typeof window!=='undefined'?window:globalThis);

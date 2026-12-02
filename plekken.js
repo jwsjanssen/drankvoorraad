@@ -35,9 +35,10 @@ window.DV_INDELING=[
 ];
 
 /* Afdelingen en productcategorieën, gedeeld door de voorraad en de inkoop uit facturen.
-   Een product zonder afdeling hoort bij de bar (zo is de drankvoorraad begonnen). */
+   Een product zonder afdeling hoort bij de bar (zo is de drankvoorraad begonnen).
+   tel = hoe vaak de afdeling telt: de bar elke week, de keuken eens per maand (Jan Willem, 2 december 2026). */
 window.DV_DEPTS=[
-  {key:'bar',label:'Bar'},{key:'keuken',label:'Keuken'},{key:'housekeeping',label:'Housekeeping'},
+  {key:'bar',label:'Bar',tel:'week'},{key:'keuken',label:'Keuken',tel:'maand'},{key:'housekeeping',label:'Housekeeping'},
   {key:'receptie',label:'Receptie'},{key:'algemeen',label:'Algemeen'}
 ];
 window.DV_CATGROUPS=[
