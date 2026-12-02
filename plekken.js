@@ -2,7 +2,8 @@
    Een plek toevoegen: hier een regel erbij. temp:true = er is ook een temperatuurpagina (map <key>/);
    haccp:true = er zijn HACCP-registraties (leveringen, kerntemperaturen, terugkoelen, frituur);
    park:true = hier worden de parkeerplekken beheerd;
-   log:true = deze plek heeft een logboek (logboek.js);
+   log:true = deze plek heeft een logboek (logboek.js); logVan:'<plek>' = schrijft mee in het logboek van die plek
+     (moet ook in de database staan: voorraad_logvan in supabase/logboek-hk.sql);
    kamers:true = kamercontrole en kamerborg (kamers.js);
    verkoop:true = verkoop uit de kassa naast de voorraad (verkoop.js);
    voorraad:true = deze plek telt een eigen voorraad (voorraad/?p=<key>). */
@@ -10,7 +11,7 @@ window.DV_PLEKKEN=[
   {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,voorraad:true},
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true},
   {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
-  {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping'},
+  {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping',logVan:'floats-receptie'},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,voorraad:true},
   {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true}
 ];
@@ -78,7 +79,7 @@ window.DV_LOGBOEK={
       Object.keys(e).forEach(function(k){
         var x=e[k];if(!x||x.gone||!x.t)return;
         var done=x.done&&x.done.at&&!(x.reopen&&x.reopen.at>x.done.at)?x.done:null;
-        out.push({id:k,doc:id,t:x.t,room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
+        out.push({id:k,doc:id,t:x.t,foto:x.foto>0?Math.min(+x.foto,3):0,room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
           done:done,reopen:x.reopen||null,open:!done&&(typeof x.solved==='boolean'||!!x.action),
           f:Object.keys(x.f||{}).map(function(i){var y=x.f[i]||{};return {id:i,t:y.t||'',by:y.by||'',text:y.text||''}}).filter(function(y){return y.text}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:0})});
       });

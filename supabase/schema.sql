@@ -6,14 +6,14 @@
 -- en voor de HACCP-registraties 'haccp/<plek>' (instellingen en normen) en 'haccplog/<plek>_<jaar>-<maand>' (registraties).
 -- en voor het parkeren 'park/<plek>' (plekken) en 'parklog/<plek>_<jaar>-<maand>' (verhuringen) en 'parklog/<plek>_kb-<jaar>' (kamerborg).
 -- en voor de inkoop uit facturen 'inkoop/<locatie>' (wat geen voorraad is) en 'inkooplog/<locatie>_<jaar>-W<week>' (factuurregels).
--- en voor het logboek 'logboek/<plek>' en 'logboek/<plek>_<jaar>-<maand>'.
+-- en voor het logboek 'logboek/<plek>' en 'logboek/<plek>_<jaar>-<maand>', met foto's in 'logfoto/<plek>_<notitie>-<nr>'.
 -- en voor de kamercontrole en kamerborg 'kamer/<plek>', 'kamer/<plek>_kc-<jaar>-<maand>' en 'kamer/<plek>_kb-<jaar>'.
 -- en voor de verkoop uit de kassa 'verkoop/<plek>' (koppelingen kassaknop -> product) en 'verkoop/<plek>_<van>-<tot>' (een kassarapport).
 -- Uitvoeren in de SQL Editor. Opnieuw uitvoeren kan zonder schade.
 
 create table if not exists public.voorraad_docs (
   path       text primary key
-             check (path ~ '^(catalog|counts|temp|templog|check|checklog|haccp|haccplog|park|parklog|inkoop|inkooplog|logboek|kamer|verkoop)/[A-Za-z0-9_.-]{1,80}$'),
+             check (path ~ '^(catalog|counts|temp|templog|check|checklog|haccp|haccplog|park|parklog|inkoop|inkooplog|logboek|logfoto|kamer|verkoop)/[A-Za-z0-9_.-]{1,80}$'),
   data       jsonb not null default '{}'::jsonb
              check (jsonb_typeof(data) = 'object' and octet_length(data::text) < 400000),
   updated_at timestamptz not null default now()
@@ -30,7 +30,7 @@ create table if not exists public.voorraad_docs_history (
 -- Bestaande database: de padcontrole verruimen voor de temperatuurdocumenten.
 alter table public.voorraad_docs drop constraint if exists voorraad_docs_path_check;
 alter table public.voorraad_docs add constraint voorraad_docs_path_check
-  check (path ~ '^(catalog|counts|temp|templog|check|checklog|haccp|haccplog|park|parklog|inkoop|inkooplog|logboek|kamer|verkoop)/[A-Za-z0-9_.-]{1,80}$');
+  check (path ~ '^(catalog|counts|temp|templog|check|checklog|haccp|haccplog|park|parklog|inkoop|inkooplog|logboek|logfoto|kamer|verkoop)/[A-Za-z0-9_.-]{1,80}$');
 
 create index if not exists voorraad_docs_history_path_idx on public.voorraad_docs_history (path, saved_at desc);
 
@@ -222,7 +222,9 @@ begin
     select d.path, d.data, d.updated_at from public.voorraad_docs d
     where (p_since is null or d.updated_at > p_since)
       and public.voorraad_mag(v_plek, d.path)
-      and (p_prefixes is null or split_part(d.path, '/', 1) = any (p_prefixes));
+      and (p_prefixes is null or split_part(d.path, '/', 1) = any (p_prefixes))
+      -- foto's bij het logboek komen nooit mee met het gewone lezen, alleen los via voorraad_foto
+      and split_part(d.path, '/', 1) <> 'logfoto';
 end $$;
 
 create or replace function public.voorraad_schrijven(p_token text, p_path text, p_data jsonb) returns jsonb

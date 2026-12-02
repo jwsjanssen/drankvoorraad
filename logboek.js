@@ -5,14 +5,17 @@
    Gegevens (zie backend.js):
      logboek/<plek>             instelling: {page, to:['<naam>',…]}  de namen bij "Gericht aan" (staan niet in de code)
      logboek/<plek>_<JJJJ-MM>   notities, in de maand van noteren:
-        {page, e:{<id>:{t,room,guest,text,action,dept,solved,to:[…],urgent,by,
+        {page, e:{<id>:{t,room,guest,text,action,dept,solved,to:[…],urgent,by,foto,
+                        foto = aantal foto's (1-3) in logfoto/<plek>_<id>-<nr> {page,img,w,h}; verkleind tot 800 px,
+                        ze komen niet mee met het gewone laden en worden pas opgehaald als iemand ze bekijkt
                         dept = afdeling waar het over gaat; solved = bij het noteren al opgelost (dan staat done er meteen)
                         f:{<id>:{t,by,text}}        aanvullingen
                         done:{at,by,note}           afgehandeld
                         reopen:{at,by,note}         weer opengezet (geldt als het na done ligt)
                         gone,goneBy,goneNote}}}     verwijderd, alleen door management
    Een notitie wordt niet achteraf herschreven: verbeteren of aanvullen gaat met een aanvulling, zodat altijd
-   te zien blijft wat er wanneer is genoteerd. De rekenregels (open, sinds gisteren) staan in plekken.js: DV_LOGBOEK. */
+   te zien blijft wat er wanneer is genoteerd. De rekenregels (open, sinds gisteren) staan in plekken.js: DV_LOGBOEK.
+   Een afdeling met logVan (housekeeping) schrijft en leest in het logboek van die andere plek (de receptie). */
 (function(){
 'use strict';
 var PLEKKEN=window.DV_PLEKKEN||[],SES=window.DV_SESSION||null,C=window.DV_LOGBOEK;
@@ -21,9 +24,12 @@ var view=PAGE?document.getElementById('view'):null,where=document.getElementById
 if(!SES||!C||!window.claude||!window.claude.use){if(view&&!SES)view.innerHTML='';return}
 var metLog=PLEKKEN.filter(function(p){return p.log});
 var pageKey=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
-var KEY=SES.mgmt?(PAGE?(pageKey||(metLog.length===1?metLog[0].key:'')):''):SES.plek;
+function logOf(k){var p=PLEKKEN.filter(function(x){return x.key===k})[0];return p&&p.logVan?p.logVan:k}
+var KEY=logOf(SES.mgmt?(PAGE?(pageKey||(metLog.length===1?metLog[0].key:'')):''):SES.plek);
 var P=metLog.filter(function(p){return p.key===KEY})[0];
-if(PAGE&&where)where.textContent=P?P.loc+' · '+P.area:SES.label;
+/* wie dit logboek delen, bv. "Receptie en Housekeeping" */
+var SAMEN=P?[P.area].concat(PLEKKEN.filter(function(x){return x.logVan===KEY}).map(function(x){return x.area})).join(' en '):'';
+if(PAGE&&where)where.textContent=P?P.loc+' · '+SAMEN:SES.label;
 if(!P){if(view)view.innerHTML='<div class="empty"><h3>Geen logboek</h3><p>Voor deze afdeling is er geen logboek.</p></div>';return}
 if(PAGE)document.body.setAttribute('data-loc',P.loc.toLowerCase());
 var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
@@ -37,7 +43,8 @@ var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],
     MAAND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
 var AFD=['Receptie','Kamers','Ontbijt','Restaurant','Algemeen'];
-var S={db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
+var MAXFOTO=3,FOTOPX=800,FOTOQ=0.6;
+var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
 var toastT;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -80,6 +87,7 @@ function formHtml(){
     +'<div class="field"><label for="lb-guest">Naam gast</label><input class="input" id="lb-guest" autocomplete="off" maxlength="80" value="'+esc(d.guest||'')+'"></div></div>'
     +'<div class="field"><label for="lb-text">Probleem of opmerking</label><textarea class="input" id="lb-text" rows="3" maxlength="1500" placeholder="Wat is er gebeurd of gezegd?">'+esc(d.text||'')+'</textarea></div>'
     +'<div class="field"><label for="lb-action">Actie die nodig is of nodig is geweest</label><textarea class="input" id="lb-action" rows="2" maxlength="600" placeholder="Wat moet er nog gebeuren, of wat heb je al gedaan?">'+esc(d.action||'')+'</textarea></div>'
+    +'<div class="field"><span class="lb-lab">Foto <small>optioneel, hooguit '+MAXFOTO+'</small></span><div class="lb-pics" id="lb-pics">'+picsHtml()+'</div></div>'
     +'<div class="field"><span class="lb-lab" id="lb-sol-l">Is het opgelost?</span><div class="lb-to" role="group" aria-labelledby="lb-sol-l">'
       +'<button type="button" class="lb-chip ok" data-solved="ja" aria-pressed="'+(S.solved===true)+'">Ja, opgelost</button><button type="button" class="lb-chip no" data-solved="nee" aria-pressed="'+(S.solved===false)+'">Nee, nog open</button></div></div>'
     +'<div class="field"><span class="lb-lab" id="lb-dept-l">Afdeling</span><div class="lb-to" role="group" aria-labelledby="lb-dept-l">'
@@ -92,6 +100,70 @@ function formHtml(){
     +'<button class="btn primary" type="submit" id="lb-save">Opslaan in het logboek</button></form>';
 }
 function msg(t){var m=$('#lb-msg');if(m)m.textContent=t}
+
+/* ---------- foto's: verkleind in de browser (hooguit 800 px, jpeg), zodat een foto ± 50 kB is ---------- */
+function picsHtml(){
+  return S.pics.map(function(p,i){return '<span class="lb-pic"><img src="'+p.img+'" alt="Foto '+(i+1)+'"><button type="button" class="lb-picx" data-picdel="'+i+'" aria-label="Foto '+(i+1)+' weghalen">×</button></span>'}).join('')
+    +(S.pics.length<MAXFOTO?'<label class="btn lb-addpic"><span aria-hidden="true">📷</span> <span>Foto toevoegen</span><input type="file" accept="image/*" class="vh lb-file"></label>':'');
+}
+function picsSync(){var b=$('#lb-pics');if(b)b.innerHTML=picsHtml()}
+function shrink(file){
+  return new Promise(function(res,rej){
+    var url=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){
+      var w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,FOTOPX/Math.max(w,h)),c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+      var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);res({img:c.toDataURL('image/jpeg',FOTOQ),w:c.width,h:c.height});
+    };
+    im.onerror=function(){URL.revokeObjectURL(url);rej(new Error('geen foto'))};
+    im.src=url;
+  });
+}
+function addPics(input){
+  var fs=[].slice.call(input.files||[]).filter(function(f){return /^image\//.test(f.type)||/\.(jpe?g|png|heic|webp)$/i.test(f.name)}).slice(0,MAXFOTO-S.pics.length);
+  input.value='';if(!fs.length)return;
+  msg('Foto verkleinen…');
+  fs.reduce(function(p,f){return p.then(function(){return shrink(f).then(function(x){S.pics.push(x)})})},Promise.resolve())
+    .then(function(){msg('');picsSync()},function(){msg('Deze foto kan niet worden gelezen. Probeer een andere.');picsSync()});
+}
+function fotoPath(x,i){return 'logfoto/'+x.doc.split('_')[0]+'_'+x.id+'-'+i}
+function fotosHtml(x){
+  if(!x.foto)return '';
+  if(!S.showFoto[x.id])return '<button type="button" class="btn ghost lb-fotobtn" data-foto="'+esc(x.id)+'"><span aria-hidden="true">📷</span> '+(x.foto===1?'Foto bekijken':x.foto+' foto\'s bekijken')+'</button>';
+  var h='<div class="lb-fotos">';
+  for(var i=1;i<=x.foto;i++){var p=fotoPath(x,i),f=S.fotos[p];
+    h+=f&&f!=='busy'&&f!=='err'?'<button type="button" class="lb-thumb" data-big="'+esc(p)+'"><img src="'+f+'" alt="Foto '+i+' bij deze notitie"></button>'
+      :'<span class="lb-thumb lb-wait" data-fp="'+esc(p)+'">'+(f==='err'?'Foto niet gevonden':'Laden…')+'</span>'}
+  return h+'</div>';
+}
+function loadFotos(x){
+  for(var i=1;i<=x.foto;i++)(function(p){
+    if(S.fotos[p]&&S.fotos[p]!=='err')return;
+    S.fotos[p]='busy';
+    S.db.foto(p).then(function(d){S.fotos[p]=d&&d.img?d.img:'err';fotoFill(p)},function(){S.fotos[p]='err';fotoFill(p)});
+  })(fotoPath(x,i));
+}
+/* de foto invullen zonder de lijst opnieuw te tekenen (iemand kan net een aanvulling typen) */
+function fotoFill(p){
+  if(!S.root)return;var f=S.fotos[p];
+  [].forEach.call(S.root.querySelectorAll('[data-fp]'),function(el){
+    if(el.getAttribute('data-fp')!==p)return;
+    if(f==='err'){el.textContent='Foto niet gevonden';return}
+    var b=document.createElement('button');b.type='button';b.className='lb-thumb';b.setAttribute('data-big',p);
+    var im=document.createElement('img');im.src=f;im.alt='Foto bij deze notitie';b.appendChild(im);el.parentNode.replaceChild(b,el);
+  });
+}
+function bigFoto(p){
+  var f=S.fotos[p];if(!f||f==='busy'||f==='err')return;
+  var o=document.createElement('div');o.className='lb-big';o.setAttribute('role','dialog');o.setAttribute('aria-label','Foto');
+  o.innerHTML='<img alt="Foto bij de notitie"><button type="button" class="lb-x" aria-label="Foto sluiten">×</button>';
+  o.querySelector('img').src=f;
+  function close(){o.remove();document.removeEventListener('keydown',key,true)}
+  function key(ev){if(ev.key==='Escape'){ev.stopPropagation();close()}}
+  o.addEventListener('click',close);document.addEventListener('keydown',key,true);
+  document.body.appendChild(o);o.querySelector('button').focus();
+}
 function saveNew(){
   var text=$('#lb-text').value.trim(),nf=$('#lb-naam'),nm=nf.value.trim(),btn=$('#lb-save');
   if(!text){msg('Vul in wat het probleem of de opmerking is.');$('#lb-text').focus();return}
@@ -99,13 +171,16 @@ function saveNew(){
   if(!S.dept){msg('Kies de afdeling.');return}
   if(!nm){msg('Vul je naam in.');nf.focus();return}
   ls('naam',nm);
-  var now=new Date(),id=newId(),e={},rec={t:now.toISOString(),dept:S.dept,solved:S.solved,room:$('#lb-room').value.trim(),guest:$('#lb-guest').value.trim(),text:text,action:$('#lb-action').value.trim(),to:S.to.slice(),urgent:$('#lb-urgent').checked&&!S.solved,by:nm};
+  var now=new Date(),id=newId(),e={},pics=S.pics.slice(),rec={foto:pics.length,t:now.toISOString(),dept:S.dept,solved:S.solved,room:$('#lb-room').value.trim(),guest:$('#lb-guest').value.trim(),text:text,action:$('#lb-action').value.trim(),to:S.to.slice(),urgent:$('#lb-urgent').checked&&!S.solved,by:nm};
   if(S.solved)rec.done={at:rec.t,by:nm,note:''};
   e[id]=rec;
   var path='logboek/'+KEY+'_'+ymd(now).slice(0,7),patch={page:KEY,e:e};
-  btn.disabled=true;btn.textContent='Opslaan…';msg('');
-  S.db.doc(path).get().then(function(s){return s.exists?S.db.doc(path).update(patch):S.db.doc(path).set(patch)}).then(function(){
-    draftSet(null);S.to=[];S.dept='';S.solved=null;
+  if(!pics.length)delete rec.foto;
+  btn.disabled=true;btn.textContent=pics.length?'Foto\'s opslaan…':'Opslaan…';msg('');
+  /* eerst de foto's (elk een eigen document), dan pas de notitie */
+  Promise.all(pics.map(function(p,i){var fp='logfoto/'+KEY+'_'+id+'-'+(i+1);S.fotos[fp]=p.img;return S.db.doc(fp).set({page:KEY,img:p.img,w:p.w,h:p.h})}))
+  .then(function(){return S.db.doc(path).get()}).then(function(s){return s.exists?S.db.doc(path).update(patch):S.db.doc(path).set(patch)}).then(function(){
+    draftSet(null);S.to=[];S.dept='';S.solved=null;S.pics=[];
     var box=$('#lb-formbox');if(box)box.innerHTML=formHtml();
     if(PAGE){S.formOpen=false;syncForm()}
     toast('Genoteerd in het logboek.');renderList(true);
@@ -136,6 +211,7 @@ function entryHtml(x,metDag){
     +'<div class="lb-top"><b class="lb-time">'+esc(metDag?dagTijd(x.t):tijd(x.t))+'</b>'+(who?'<span class="lb-who">'+esc(who)+'</span>':'')+'<span class="lb-pills">'+pills+'</span></div>'
     +'<p class="lb-text" translate="no">'+esc(x.text)+'</p>'
     +(x.action?'<p class="lb-act"><b>Actie:</b> '+esc(x.action)+'</p>':'')
+    +fotosHtml(x)
     +'<p class="lb-meta">Genoteerd door '+esc(x.by||'onbekend')+'</p>';
   x.f.forEach(function(f){h+='<p class="lb-f"><b>'+esc(dagTijd(f.t)+' · '+f.by)+':</b> '+esc(f.text)+'</p>'});
   if(x.done)h+='<p class="lb-f lb-ok"><b>'+(x.done.at===x.t?'Bij het noteren al opgelost':'Opgelost door '+esc(x.done.by||'onbekend')+' op '+esc(dagTijd(x.done.at)))+(x.done.note?':':'')+'</b> '+esc(x.done.note||'')+'</p>';
@@ -216,6 +292,9 @@ function onClick(ev){
     if(el.hasAttribute('data-dept'))S.dept=el.getAttribute('data-dept');else S.solved=el.getAttribute('data-solved')==='ja';
     [].forEach.call(el.parentNode.children,function(b){b.setAttribute('aria-pressed',String(b===el))});msg('');draftKeep();return;
   }
+  if(el.hasAttribute('data-picdel')){S.pics.splice(+el.getAttribute('data-picdel'),1);picsSync();return}
+  if(el.hasAttribute('data-foto')){var fx=find(el.getAttribute('data-foto'));if(fx){S.showFoto[fx.id]=true;loadFotos(fx);var w=document.createElement('div');w.innerHTML=fotosHtml(fx);el.parentNode.replaceChild(w.firstChild,el)}return}
+  if(el.hasAttribute('data-big')){bigFoto(el.getAttribute('data-big'));return}
   var act=el.getAttribute('data-act');
   if(act==='cancel'){S.inline=null;renderList(true);return}
   if(act==='go'){inlineSave(el);return}
@@ -245,6 +324,7 @@ function bind(){
     if(ev.target.id==='lb-who'){S.who=ev.target.value;renderList(true)}
     else if(ev.target.id==='lb-dept'){S.fdept=ev.target.value;renderList(true)}
     else if(ev.target.id==='lb-urgent')draftKeep();
+    else if(ev.target.classList.contains('lb-file'))addPics(ev.target);
   });
 }
 function whoHtml(){
@@ -287,7 +367,7 @@ function toggle(on){
 function buildWidget(){
   var w=document.createElement('div');w.className='lb-w';S.root=w;
   w.innerHTML='<button type="button" class="lb-fab" id="lb-fab" aria-expanded="false" aria-controls="lb-panel"><span class="lb-ico" aria-hidden="true"></span>Logboek<span class="lb-badge" hidden></span></button>'
-    +'<section class="lb-panel" id="lb-panel" role="dialog" aria-label="Logboek" hidden><header class="lb-ph"><h2>Logboek</h2><a href="'+ROOT+'logboek/?p='+KEY+'">Hele logboek</a><button type="button" class="lb-x" id="lb-x" aria-label="Logboek sluiten">×</button></header>'
+    +'<section class="lb-panel" id="lb-panel" role="dialog" aria-label="Logboek" hidden><header class="lb-ph"><h2>Logboek</h2><a href="'+ROOT+'logboek/?p='+(SES.mgmt?KEY:SES.plek)+'">Hele logboek</a><button type="button" class="lb-x" id="lb-x" aria-label="Logboek sluiten">×</button></header>'
     +'<div class="lb-body"><div id="lb-formbox"></div><div id="lb-list" class="lb-list"></div></div></section>';
   document.body.appendChild(w);
   bind();

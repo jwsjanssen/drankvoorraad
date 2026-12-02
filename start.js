@@ -195,7 +195,7 @@ function tempCard(s){
 
 /* logboek (zie logboek.js; rekenregels in plekken.js) */
 function logCard(p){
-  var g=window.DV_LOGBOEK.state(D.logboek,p.key,new Date()),L=[];
+  var g=window.DV_LOGBOEK.state(D.logboek,p.logVan||p.key,new Date()),L=[];
   if(g.urgent)L.push(['Dringend',pill('bad',g.urgent+' dringend')]);
   L.push(['Nog niet opgelost',g.open?pill('warn',g.open+' open'):pill('good','Niets open')]);
   L.push(['Genoteerd sinds gisteren 07:00',pill('',n(g.fresh,'notitie','notities'))]);
@@ -222,7 +222,7 @@ function renderPlek(p){
   else{
     h+='<div class="note ovsum '+(s.bad?'bad':s.open?'warn':'good')+'" role="status"><b>'+(s.open?n(s.open,'taak staat','taken staan')+' nog open'+(s.bad?', waarvan '+s.bad+' te laat of met actie nodig':'')+'.':'Alles is bij.')+'</b> '
       +(s.open?'Tik hieronder op een onderdeel om het af te handelen.':'Er staat op dit moment niets open.')+'</div>';
-    h+='<div class="ovgrid">'+(p.park?parkCard(s):'')+checkCard(s)+(p.log&&window.DV_LOGBOEK?logCard(p):'')+(s.kamers?kcCard(s)+kbCard(s):'')+(p.temp?tempCard(s):'')+'</div>';
+    h+='<div class="ovgrid">'+(p.park?parkCard(s):'')+checkCard(s)+((p.log||p.logVan)&&window.DV_LOGBOEK?logCard(p):'')+(s.kamers?kcCard(s)+kbCard(s):'')+(p.temp?tempCard(s):'')+'</div>';
   }
   h+='<div class="tiles">'+(p.haccp?tile('haccp/?p='+p.key,'HACCP','Leveringen, kerntemperaturen, terugkoelen en frituur'):'')
     +tile('voorraad/','Voorraad',SES.mgmt?'Tellen, bestellen en producten, per locatie en afdeling':'Tellen, bestellen en de producten van je afdeling')+'</div></section>';
@@ -241,7 +241,7 @@ function renderAll(){
     var late=s?s.check.filter(function(x){return x.st==='laat'}).length:0,todo=s?s.check.filter(function(x){return x.l.freq==='dag'&&(x.st==='bezig'||x.st==='open')}).length:0;
     var rm=s&&s.rem&&!s.rem.done?1:0;
     c+=chip('checklijst/?p='+p.key,'Checklijsten',!s||(!s.check.length&&!s.rem)?'':late?'bad':todo+rm?'warn':'good',!s||(!s.check.length&&!s.rem)?'':late?late+' te laat':todo+rm?(todo+rm)+' open':'✓');
-    if(p.log&&window.DV_LOGBOEK){var g=s?window.DV_LOGBOEK.state(D.logboek,p.key,new Date()):null;c+=chip('logboek/?p='+p.key,'Logboek',!g?'':g.urgent?'bad':g.open?'warn':'good',!g?'':g.open?g.open+' open':g.fresh?g.fresh+' nieuw':'✓')}
+    if((p.log||p.logVan)&&window.DV_LOGBOEK){var g=s?window.DV_LOGBOEK.state(D.logboek,p.logVan||p.key,new Date()):null;c+=chip('logboek/?p='+p.key,'Logboek',!g?'':g.urgent?'bad':g.open?'warn':'good',!g?'':g.open?g.open+' open':g.fresh?g.fresh+' nieuw':'✓')}
     if(p.kamers&&window.DV_KAMERS){var r=s&&s.kamers;
       c+=chip('kamercontrole/?p='+p.key,'Kamercontrole',!r?'':r.today>=r.doel?'good':'warn',!r?'':r.today+'/'+r.doel);
       c+=chip('kamerborg/?p='+p.key,'Kamerborg',!r?'':r.late?'bad':r.dep?'warn':'good',!r?'':r.late?r.late+' te laat':r.borg?eurFmt(r.sum):'✓')}

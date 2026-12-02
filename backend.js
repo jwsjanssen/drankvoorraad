@@ -65,6 +65,7 @@ function allowed(ses){
   if(ses.admin||MODULE==='start'||MODULE==='voorraad')return true;
   if(MODULE==='inkoop'||MODULE==='overzicht')return ses.inkoop;
   var pp=pagePlek();
+  if(!ses.mgmt&&MODULE==='log'){var me=(window.DV_PLEKKEN||[]).filter(function(x){return x.key===ses.plek})[0];if(me&&me.logVan&&pp===me.logVan)return true}
   return ses.mgmt?(!pp||ses.sees(pp)):pp===ses.plek;
 }
 function forget(all){if(naam)try{localStorage.removeItem('dv.naam')}catch(e){}token=null;naam=null;try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(NAAM_KEY);if(all)localStorage.removeItem(PLEK_KEY)}catch(e){}}
@@ -297,7 +298,9 @@ if(cfg.test){
   if(topEl){var tb=document.createElement('div');tb.className='testbar';tb.textContent='Testversie · wat je hier invult, komt niet op de echte site';topEl.insertBefore(tb,topEl.firstChild)}
   document.title='TEST · '+document.title;
 }
-var caps={db:sb?{doc:doc,collection:collection}:null,user:user,downloads:downloads};
+/* foto's bij het logboek ('logfoto/...') komen niet mee met het gewone lezen; ze worden per stuk opgehaald */
+function foto(path){return sb.rpc(PRE+'foto',{p_token:token,p_path:path}).then(function(r){if(r.error)throw toErr(r.error);return r.data||null})}
+var caps={db:sb?{doc:doc,collection:collection,foto:foto}:null,user:user,downloads:downloads};
 /* ADMIN: medewerkers en codes beheren (functies voorraad_admin_*; de database controleert zelf of dit ADMIN is) */
 if(sb&&session&&session.admin)caps.admin={call:function(fn,args){
   return sb.rpc(PRE+'admin_'+fn,Object.assign({p_token:token},args||{})).then(function(r){if(r.error){if(noAccess(r.error))expire();throw toErr(r.error)}return r.data})}};

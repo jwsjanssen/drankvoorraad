@@ -34,9 +34,16 @@ language sql immutable as $$
   end
 $$;
 
+-- welk logboek een afdeling gebruikt: housekeeping deelt het logboek van de receptie (plekken.js: logVan)
+create or replace function public.voorraad_logvan(p_plek text) returns text
+language sql immutable as $$
+  select case p_plek when 'floats-housekeeping' then 'floats-receptie' else p_plek end
+$$;
+
 -- Wat mag een plek lezen en schrijven? ADMIN (management) alles. Een afdeling alleen haar eigen documenten:
 -- de productlijst van haar locatie, haar eigen tellingen (bar: <locatie>_<week>, anders <plek>_<week>)
--- en de documenten die met haar plek beginnen. Management van een onderdeel: alles van de afdelingen
+-- en de documenten die met haar plek beginnen. Het logboek (en de foto's erbij) is van de afdeling waarvan ze
+-- het logboek gebruikt (voorraad_logvan): housekeeping schrijft in het logboek van de receptie. Management van een onderdeel: alles van de afdelingen
 -- eronder, het actielog daarvan en (restaurant, ALTSTADT) de inkoop van de locatie.
 create or replace function public.voorraad_mag(p_plek text, p_path text) returns boolean
 language sql immutable as $$
@@ -51,6 +58,7 @@ language sql immutable as $$
           and (split_part(p_path, '/', 2) = split_part(p_plek, '-', 2) or split_part(p_path, '/', 2) like split_part(p_plek, '-', 2) || '\_%'))
     else (
       select case
+        when x.k in ('logboek', 'logfoto') then x.id = public.voorraad_logvan(p_plek) or x.id like public.voorraad_logvan(p_plek) || '\_%'
         when x.k = 'catalog' then x.id = x.loc
         when x.k = 'counts' then x.id like (case when x.dept = 'bar' then x.loc else p_plek end) || '\_%'
         when x.k in ('inkoop', 'inkooplog') then false

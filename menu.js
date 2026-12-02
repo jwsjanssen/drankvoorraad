@@ -37,7 +37,7 @@ PLEKKEN.forEach(function(p){
   h+='<div class="menu-plek'+(cur?' cur':'')+'"><b>'+esc(p.area)+'</b><span class="menu-chips">'
     +(p.park?chip('Parkeren',base+'parkeren/?p='+p.key,cur&&mod==='park'):'')
     +chip('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check')
-    +(p.log?chip('Logboek',base+'logboek/?p='+p.key,cur&&mod==='log'):'')
+    +(p.log||p.logVan?chip('Logboek',base+'logboek/?p='+p.key,cur&&mod==='log'):'')
     +(p.kamers?chip('Kamercontrole',base+'kamercontrole/?p='+p.key,cur&&mod==='kamer')+chip('Kamerborg',base+'kamerborg/?p='+p.key,cur&&mod==='borg'):'')
     +(p.voorraad?chip('Voorraad tellen',base+'voorraad/?p='+p.key,cur&&mod==='voorraad'):'')
     +(p.verkoop?chip('Verkoop',base+'verkoop/?p='+p.key,cur&&mod==='verkoop'):'')
