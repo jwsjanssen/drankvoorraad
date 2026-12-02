@@ -33,9 +33,9 @@ function spots(){
   return Object.keys(o).map(function(id){var s=o[id]||{};return {id:id,nr:String(s.nr||'?'),garage:s.garage||'',hold:s.hold||'',ord:typeof s.ord==='number'?s.ord:999,gone:s.gone}})
     .filter(function(s){return !s.gone}).sort(function(a,b){return a.ord-b.ord});
 }
-/* Een sleutel blijft nooit bij de gast: de gast levert hem na het parkeren weer in, ook bij een langer verblijf.
-   Bij het tellen horen dus alle sleutels aan de receptie te liggen. Wie de plek nu huurt staat er alleen bij
-   om te weten bij wie je een missende sleutel kunt navragen. */
+/* Normaal levert de gast de sleutel na het parkeren weer in, ook bij een langer verblijf. Heeft de receptie
+   bij Parkeren "Sleutel mee" aangezet (keyGuest), dan is die sleutel bij de gast en hoort hij niet aan de
+   receptie te liggen. Wie de plek nu huurt staat erbij om te weten bij wie je een missende sleutel navraagt. */
 function renters(){
   var out={},d=new Date(),td=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
   Object.keys(S.logs).forEach(function(id){
@@ -44,6 +44,7 @@ function renters(){
   });
   return out;
 }
+function withGuest(b){return !!(b&&b.keyGuest&&!b.keyBack)}
 function label(s){return s.nr+(s.garage?' '+s.garage:'')}
 function due(){
   if(!S.ready||S.el)return false;
@@ -53,12 +54,13 @@ function due(){
 }
 function close(){if(S.el){S.el.remove();S.el=null}}
 function draw(){
-  var ss=spots(),out=renters(),hier=ss.filter(function(s){return !s.hold}),vast=ss.filter(function(s){return s.hold});
+  var ss=spots(),out=renters(),gast=ss.filter(function(s){return withGuest(out[s.id])}),hier=ss.filter(function(s){return !s.hold&&!withGuest(out[s.id])}),vast=ss.filter(function(s){return s.hold&&!withGuest(out[s.id])});
   var nm=(ls('naam')||'').trim(),h;
   if(S.step===1){
     h='<h2 id="kc-h">Sleutelcontrole garage · '+esc(S.slot.label)+'</h2><p class="kc-q">Zijn alle sleutels van de garage aanwezig?</p>'
       +'<div class="note kc-list"><div><b>Alle '+hier.length+' sleutels horen aan de receptie te liggen:</b> '+(hier.length?esc(hier.map(label).join(' · ')):'geen')+'</div>'
-      +'<div>Een sleutel blijft nooit bij de gast, ook niet bij een langer verblijf.</div>'
+      +(gast.length?'<div class="kc-gast"><b>🔑 Bij de gast (hoeft niet aan de receptie te liggen):</b> '+gast.map(function(s){var b=out[s.id];return esc(label(s)+' ('+(b.name||'gast')+(b.room?', kamer '+b.room:'')+')')}).join(' · ')+'</div>'
+        :'<div>Een sleutel blijft niet bij de gast, tenzij dat bij Parkeren is aangezet.</div>')
       +(vast.length?'<div><b>Vaste plek:</b> '+vast.map(function(s){return esc(label(s)+' ('+s.hold+')')}).join(' · ')+'</div>':'')+'</div>'
       +'<div class="field"><label for="kc-naam">Je naam</label><input class="input" id="kc-naam" autocomplete="name" maxlength="60" value="'+esc(nm)+'"></div>'
       +'<p class="gate-msg" id="kc-msg" role="alert" style="min-height:0"></p>'
@@ -66,8 +68,9 @@ function draw(){
       +'<button type="button" class="gate-back" id="kc-later">Later, vraag het over 10 minuten opnieuw</button>';
   }else{
     h='<h2 id="kc-h">Welke sleutel mist?</h2><p class="muted" style="margin-top:-6px">Vink elke sleutel aan die niet aan de receptie ligt.</p>'
-      +'<div class="kc-spots">'+ss.map(function(s){var b=out[s.id];
+      +'<div class="kc-spots">'+ss.filter(function(s){return !withGuest(out[s.id])}).map(function(s){var b=out[s.id];
         return '<label class="kc-spot"><input type="checkbox" value="'+esc(s.id)+'"><span><b>'+esc(label(s))+'</b><small>'+esc(b?'plek verhuurd aan '+(b.name||'gast')+(b.room?', kamer '+b.room:''):s.hold?'vast voor '+s.hold:'plek is vrij')+'</small></span></label>'}).join('')+'</div>'
+      +(gast.length?'<p class="muted" style="font-size:13.5px">Niet in de lijst, want bij de gast: '+esc(gast.map(label).join(', '))+'.</p>':'')
       +'<div class="field"><label for="kc-note">Opmerking (optioneel)</label><input class="input" id="kc-note" autocomplete="off" maxlength="200" placeholder="bv. gast van kamer 12 is nog niet terug"></div>'
       +'<p class="gate-msg" id="kc-msg" role="alert" style="min-height:0"></p>'
       +'<div class="kc-btns"><button type="button" class="btn" id="kc-terug">Terug</button><button type="button" class="btn primary" id="kc-save">Opslaan</button></div>';
@@ -94,7 +97,8 @@ function name(){
   return nm;
 }
 function save(rec,btn){
-  var slot=S.slot,old=record(slot),path='parklog/'+docId(slot),k={};
+  var slot=S.slot,old=record(slot),path='parklog/'+docId(slot),k={},o=renters(),g=Object.keys(o).filter(function(id){return withGuest(o[id])});
+  if(g.length)rec.guest=g;
   if(old&&old.ok===false&&!old.was)rec.was={missing:old.missing||[],note:old.note||'',at:old.at||'',by:old.by||''};
   k[slot.key]=rec;
   var patch={page:KEY,k:k},lab=btn.textContent;btn.disabled=true;btn.textContent='Opslaan…';

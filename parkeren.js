@@ -76,7 +76,7 @@ function bookings(){
     Object.keys(bs).forEach(function(bid){
       var b=bs[bid];if(!b||b.gone||!isDate(b.from)||!isDate(b.to)||!b.spot)return;
       a.push({id:bid,doc:id,kind:b.kind==='blok'?'blok':'gast',spot:b.spot,name:b.name||'',room:b.room||'',from:b.from,to:b.to,t1:b.t1||'',t2:b.t2||'',plate:b.plate||'',dep:DEP[b.dep]?b.dep:'',
-        keyOut:b.keyOut||null,keyBack:b.keyBack||null,depBack:b.depBack||null,mews:b.mews||null,noshow:b.noshow||null,note:b.note||'',by:b.by||''});
+        keyOut:b.keyOut||null,keyBack:b.keyBack||null,keyGuest:b.keyGuest||null,depBack:b.depBack||null,mews:b.mews||null,noshow:b.noshow||null,note:b.note||'',by:b.by||''});
     });
   });
   return a.sort(function(x,y){return x.from<y.from?-1:x.from>y.from?1:0});
@@ -102,12 +102,14 @@ function missing(b){
   if(!b.dep)m.push('borg');
   return m;
 }
+/* de gast heeft de parkeersleutel tijdens het verblijf bij zich (aan/uit te zetten per verhuring) */
+function keyGuest(b){return !!(b&&b.kind==='gast'&&!b.noshow&&b.keyOut&&!b.keyBack&&b.keyGuest)}
 function depOpen(b){return (b.dep==='cash'||b.dep==='cc')&&!b.depBack}
 function depBackLabel(dep){return dep==='cash'?'Borg contant terugbetaald':dep==='cc'?'Borg op creditcard teruggestort of vrijgegeven':'Borg terugbetaald of teruggestort'}
 /* wat er na het verblijf nog openstaat: sleutel en borg worden apart gecontroleerd */
 function afterOpen(b){
   var a=[];
-  if(!b.keyBack)a.push('parkeersleutel nog niet terug');
+  if(!b.keyBack)a.push(keyGuest(b)?'parkeersleutel nog bij de gast':'parkeersleutel nog niet terug');
   if(depOpen(b))a.push(b.dep==='cash'?'borg (contant) nog niet terugbetaald':'borg (creditcard) nog niet teruggestort');
   return a;
 }
@@ -204,7 +206,12 @@ function stayAct(b){
   var td=today();
   if(!b.keyOut)return b.from<=td?'<button type="button" class="btn primary" data-act="'+esc(b.id)+'">Activeren</button>':'<span class="pill">Gereserveerd</span>';
   var m=missing(b);
-  return m.length?'<span class="pill bad">'+m.length+' ontbreekt</span>':'<span class="pill good">Actief</span>';
+  return (m.length?'<span class="pill bad">'+m.length+' ontbreekt</span>':'<span class="pill good">Actief</span>')+kgBtn(b);
+}
+/* sleutel bij de gast aan- of uitzetten */
+function kgBtn(b){
+  if(!b.keyOut||b.keyBack||b.noshow)return '';
+  return keyGuest(b)?'<button type="button" class="btn kgbtn on" data-kg="'+esc(b.id)+'">Sleutel terug</button>':'<button type="button" class="btn kgbtn" data-kg="'+esc(b.id)+'" title="De gast neemt de parkeersleutel mee tijdens het verblijf">Sleutel mee</button>';
 }
 function leaveAct(b){
   var td=today();
@@ -215,7 +222,7 @@ function leaveAct(b){
 }
 function line(b,day,tag,act){
   var late=!b.keyOut&&b.from<today()&&b.to>today();
-  return '<div class="pline"><button type="button" class="pedit" data-bid="'+esc(b.id)+'"><span class="hmain">'+(tag||'')+'<b>'+esc(b.name||'Gast zonder naam')+'</b><span class="hsub">'+esc(bookingSub(b,day))+'</span>'
+  return '<div class="pline'+(keyGuest(b)?' kg':'')+'"><button type="button" class="pedit" data-bid="'+esc(b.id)+'"><span class="hmain">'+(tag||'')+'<b>'+esc(b.name||'Gast zonder naam')+'</b>'+(keyGuest(b)?'<span class="kgbadge"><span aria-hidden="true">🔑</span> Sleutel bij gast<small>sinds '+esc(stampText(b.keyGuest))+'</small></span>':'')+'<span class="hsub">'+esc(bookingSub(b,day))+'</span>'
     +(late?'<span class="hbad">Niet geactiveerd sinds '+esc(dayLabel(b.from))+'</span>':'')+(b.keyOut&&b.to<today()&&afterOpen(b).length?'<span class="hbad">'+esc(cap(afterOpen(b).join(' en ')))+'</span>':'')+(b.mews?'':'<span class="hbad">Kosten nog niet in Mews</span>')+(b.note?'<span class="hsub">'+esc(b.note)+'</span>':'')+'</span></button><span class="pact">'+act+'</span></div>';
 }
 function renderCal(is){
@@ -238,8 +245,8 @@ function renderCal(is){
   $('#view').innerHTML=h;
 }
 function dayHtml(day,bs){
-  var st=dayState(day,bs),td=today(),todo=day<=td?st.rows.filter(function(r){return r.stay&&r.stay.kind==='gast'&&!r.stay.keyOut}).length:0;
-  var h='<div class="stack" id="dag"><div class="spread"><div><h2>'+(day===td?'Vandaag · ':'')+esc(dayLabel(day))+'</h2><span class="muted"><b class="num" style="color:var(--ink)">'+st.sold+' van '+st.total+'</b> verhuurd · '+st.free+' vrij'+(st.blocked?' · '+st.blocked+' geblokkeerd':'')+(todo?' · <b style="color:var(--warn)">'+todo+' nog te activeren</b>':'')+(st.arrive||st.leave?' · '+st.arrive+' aankomst'+(st.arrive===1?'':'en')+', '+st.leave+' vertrek':'')+'</span></div>'
+  var st=dayState(day,bs),td=today(),todo=day<=td?st.rows.filter(function(r){return r.stay&&r.stay.kind==='gast'&&!r.stay.keyOut}).length:0,kgn=day===td?st.rows.filter(function(r){return keyGuest(r.stay)||keyGuest(r.leave)}).length:0;
+  var h='<div class="stack" id="dag"><div class="spread"><div><h2>'+(day===td?'Vandaag · ':'')+esc(dayLabel(day))+'</h2><span class="muted"><b class="num" style="color:var(--ink)">'+st.sold+' van '+st.total+'</b> verhuurd · '+st.free+' vrij'+(st.blocked?' · '+st.blocked+' geblokkeerd':'')+(todo?' · <b style="color:var(--warn)">'+todo+' nog te activeren</b>':'')+(kgn?' · <b class="kgcount">🔑 '+kgn+' '+(kgn===1?'sleutel':'sleutels')+' bij gast</b>':'')+(st.arrive||st.leave?' · '+st.arrive+' aankomst'+(st.arrive===1?'':'en')+', '+st.leave+' vertrek':'')+'</span></div>'
     +(day!==td?'<button class="btn" id="totoday">Naar vandaag</button>':'')+'</div>';
   h+='<div class="card"><div class="field"><label for="naam">Je naam</label><input class="input" id="naam" autocomplete="name" placeholder="Je naam" value="'+esc(ls('naam')||'')+'"><small>Je naam komt bij alles wat je invult of afhandelt.</small></div></div>';
   if(!st.rows.length)return h+'<div class="card empty"><h3>Nog geen parkeerplekken</h3><p>Voeg de plekken toe bij Plekken.</p></div></div>';
@@ -251,7 +258,8 @@ function dayHtml(day,bs){
     if(gast)right=line(stay,day,stay.from===day?'':'<span class="ptag">Staat er al</span>',stayAct(stay));
     else if(stay)right='<div class="pline"><button type="button" class="pedit" data-bid="'+esc(stay.id)+'"><span class="hmain"><b class="muted">Geblokkeerd</b><span class="hsub">'+esc(stay.name||'Zonder reden')+' · t/m '+esc(dayLabel(addDays(stay.to,-1)))+'</span></span></button><span class="pact"><span class="pill">Niet verhuren</span></span></div>';
     else right='<div class="pline free"><span class="hmain"><b class="'+(r.st==='vast'?'muted':'pvrij')+'">'+(r.st==='vast'?'Vast voor '+esc(s.hold):'Vrij')+'</b>'+(s.note?'<span class="hsub">'+esc(s.note)+'</span>':'')+'</span><button type="button" class="btn'+(r.st==='vast'?'':' primary')+'" data-newb="'+esc(s.id)+'">'+(r.st==='vast'?'Toch reserveren':'+ Reserveren')+'</button></div>';
-    h+='<li class="pspot"><div class="pnr"><b>'+esc(s.nr)+'</b>'+(s.garage?'<span>'+esc(s.garage)+'</span>':'')+'</div><div class="pcols">';
+    var kg=keyGuest(stay)||keyGuest(r.leave);
+    h+='<li class="pspot'+(kg?' kg':'')+'"><div class="pnr"><b>'+esc(s.nr)+'</b>'+(s.garage?'<span>'+esc(s.garage)+'</span>':'')+(kg?'<span class="kgnr" title="Sleutel bij gast">🔑<span class="vh">Sleutel bij gast</span></span>':'')+'</div><div class="pcols">';
     if(wide)h+='<div class="pcell wide">'+right+'</div>';
     else h+='<div class="pcell" aria-label="Vertrek">'+(r.leave?line(r.leave,day,'',leaveAct(r.leave)):'<span class="pnone" aria-hidden="true">–</span><span class="vh">Geen vertrek</span>')+'</div><div class="pcell" aria-label="Aankomst">'+right+'</div>';
     h+='</div></li>';
@@ -266,7 +274,7 @@ function searchHtml(bs){
   if(!hits.length)return h+'<div class="card"><p class="muted">Niets gevonden voor "'+esc(S.q.trim())+'".</p></div></div>';
   h+='<ul class="rows">'+hits.slice(0,25).map(function(b){
     var now=occupies(b,td);
-    return '<li><button type="button" class="hrow" data-bid="'+esc(b.id)+'"><span class="htime num">'+esc(spotName(b.spot))+'</span><span class="hmain"><b>'+esc(b.name||'Gast zonder naam')+'</b><span class="hsub">'+esc(dayLabel(b.from))+' – '+esc(dayLabel(b.to))+(b.room?' · kamer '+esc(b.room):'')+(b.plate?' · '+esc(plateFmt(b.plate)):'')+'</span></span>'+(now?(b.keyOut?'<span class="pill good">Staat er nu</span>':'<span class="pill warn">Nog te activeren</span>'):b.from>td?'<span class="pill">Gereserveerd</span>':'<span class="pill">Geweest</span>')+'</button></li>';
+    return '<li><button type="button" class="hrow" data-bid="'+esc(b.id)+'"><span class="htime num">'+esc(spotName(b.spot))+'</span><span class="hmain"><b>'+esc(b.name||'Gast zonder naam')+'</b><span class="hsub">'+esc(dayLabel(b.from))+' – '+esc(dayLabel(b.to))+(b.room?' · kamer '+esc(b.room):'')+(b.plate?' · '+esc(plateFmt(b.plate)):'')+'</span></span>'+(now?(keyGuest(b)?'<span class="pill warn">Sleutel bij gast</span>':b.keyOut?'<span class="pill good">Staat er nu</span>':'<span class="pill warn">Nog te activeren</span>'):b.from>td?'<span class="pill">Gereserveerd</span>':'<span class="pill">Geweest</span>')+'</button></li>';
   }).join('')+'</ul>';
   return h+'</div>';
 }
@@ -382,7 +390,7 @@ function openCheckout(bid){
   if(!needName())return;
   var dep=b.dep==='cash'||b.dep==='cc';
   var h='<h2>Plek afmelden</h2>'+summary(b)+'<p class="muted" style="margin-top:-6px">Kamer '+esc(b.room||'?')+' · '+esc(plateFmt(b.plate)||'geen kenteken')+' · '+esc(b.dep==='geen'?'geen borg':b.dep?'borg '+DEP[b.dep].toLowerCase():'borg niet ingevuld')+'</p>'
-    +'<div class="stack pchecks">'+chk('o-back','Parkeersleutel terug',true,stampText(b.keyBack))+(dep?chk('o-depback',depBackLabel(b.dep),true,stampText(b.depBack)):'')+'</div>'
+    +'<div class="stack pchecks">'+chk('o-back','Parkeersleutel terug',true,b.keyBack?stampText(b.keyBack):keyGuest(b)?'Sleutel was bij de gast sinds '+stampText(b.keyGuest):'')+(dep?chk('o-depback',depBackLabel(b.dep),true,stampText(b.depBack)):'')+'</div>'
     +'<p class="muted" style="font-size:13.5px">Haal een vinkje weg als dat nog niet is gebeurd; de plek blijft dan in de controle staan.</p>'
     +'<p class="gate-msg" id="o-msg" role="alert" style="min-height:0"></p><div class="spread"><button class="btn ghost" data-bid="'+esc(b.id)+'">Gegevens aanpassen</button><span class="rowflex"><button class="btn ghost" data-close>Annuleren</button><button class="btn primary" id="o-save">Afmelden</button></span></div>';
   openModal(h);$('#modal .sheet').setAttribute('data-bid',bid);
@@ -390,9 +398,17 @@ function openCheckout(bid){
 function doCheckout(){
   var bid=$('#modal .sheet').getAttribute('data-bid'),b=bookings().filter(function(x){return x.id===bid})[0];if(!b)return;
   var f={keyBack:$('#o-back').checked?(b.keyBack||stamp()):null},c=$('#o-depback');
+  if(f.keyBack&&b.keyGuest){f.keyGuest=null;f.keyGuestBack=stamp()}
   if(c)f.depBack=c.checked?(b.depBack||stamp()):null;
   var btn=$('#o-save');btn.disabled=true;btn.textContent='Afmelden…';
   saveBooking(b.doc,b.id,f).then(function(){closeModal();toast(f.keyBack&&(!c||f.depBack)?'Plek '+spotName(b.spot)+' is afgemeld.':'Opgeslagen. '+cap(afterOpen({keyBack:f.keyBack,dep:b.dep,depBack:c?f.depBack:b.depBack}).join(' en '))+'.')},function(){btn.disabled=false;btn.textContent='Afmelden';$('#o-msg').textContent='Opslaan lukt niet. Controleer je internetverbinding.'});
+}
+/* tussendoor: de gast neemt de parkeersleutel mee (en levert hem later weer in) */
+function toggleKey(btn){
+  var b=bookings().filter(function(x){return x.id===btn.getAttribute('data-kg')})[0];if(!b||!needName())return;
+  var on=!keyGuest(b),f=on?{keyGuest:stamp(),keyGuestBack:null}:{keyGuest:null,keyGuestBack:stamp()};
+  btn.disabled=true;
+  saveBooking(b.doc,b.id,f).then(function(){toast(on?'Sleutel van plek '+spotName(b.spot)+' staat nu bij '+(b.name||'de gast')+'.':'Sleutel van plek '+spotName(b.spot)+' is terug aan de receptie.')},function(){btn.disabled=false;toast('Opslaan lukt niet. Controleer je internetverbinding.')});
 }
 /* vanuit de controle: open meteen de stap die nodig is */
 function openFor(bid){
@@ -547,7 +563,7 @@ function renderSop(){
        De database houdt het zelf bij in parklog/log_<plek>_<JJJJ-MM> (zie supabase/schema.sql); een afdeling
        kan het niet lezen en niet wijzigen. --- */
 var LF={spot:'Plek',name:'Naam',room:'Kamer',from:'Aankomst',to:'Vertrek',t1:'Aankomst vanaf',t2:'Vertrek uiterlijk',plate:'Kenteken',dep:'Borg',note:'Opmerking',nr:'Nummer',garage:'Garage',hold:'Vast voor',kind:'Soort'};
-var LSTAMP=[['keyOut','Geactiveerd','Activering ongedaan gemaakt'],['keyBack','Sleutel terug','Sleutel terug ongedaan gemaakt'],['depBack','Borg terug','Borg terug ongedaan gemaakt'],['noshow','Niet gekomen','Niet gekomen ongedaan gemaakt'],['mews','Kosten in Mews bevestigd','Mews-bevestiging weggehaald']];
+var LSTAMP=[['keyOut','Geactiveerd','Activering ongedaan gemaakt'],['keyBack','Sleutel terug','Sleutel terug ongedaan gemaakt'],['depBack','Borg terug','Borg terug ongedaan gemaakt'],['noshow','Niet gekomen','Niet gekomen ongedaan gemaakt'],['mews','Kosten in Mews bevestigd','Mews-bevestiging weggehaald'],['keyGuest','Sleutel meegegeven aan de gast','Sleutel terug van de gast']];
 function logVal(k,v){
   if(v==null||v==='')return 'leeg';
   if(k==='spot')return spotName(v);
@@ -596,6 +612,7 @@ function logText(x){
     subject='Sleutelcontrole'+(sl?' · '+dayLabel(sl[1])+(sl[2]?' '+sl[2]+':00':''):'');
     who=s.by||who;
     if(s.ok===false){what='Sleutel mist: '+((s.missing||[]).map(spotName).join(', ')||'onbekend');cls='bad'}else{what='Alle sleutels aanwezig';cls='good'}
+    if(s.guest&&s.guest.length)d.push('Bij de gast: '+s.guest.map(spotName).join(', '));
     if(!x.nieuw)d.push('Controle opnieuw gedaan');
   }else{what='Gewijzigd';subject=x.doc||''}
   return {what:what,subject:subject,d:d,who:who,cls:cls,via:logVia(x.via)};
@@ -638,6 +655,7 @@ document.addEventListener('click',function(ev){
   if(el.hasAttribute('data-newb')){if(needName())openBooking(null,el.getAttribute('data-newb'),'gast');return}
   if(el.hasAttribute('data-act')){openActivate(el.getAttribute('data-act'));return}
   if(el.hasAttribute('data-out')){openCheckout(el.getAttribute('data-out'));return}
+  if(el.hasAttribute('data-kg')){toggleKey(el);return}
   if(el.hasAttribute('data-go')){openFor(el.getAttribute('data-go'));return}
   if(el.hasAttribute('data-kc')){if(window.DV_SLEUTELS)window.DV_SLEUTELS.open();return}
   if(el.hasAttribute('data-lang')){S.lang=el.getAttribute('data-lang');ls('sopLang',S.lang);render();return}
