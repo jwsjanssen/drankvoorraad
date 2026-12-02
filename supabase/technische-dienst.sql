@@ -35,10 +35,11 @@ language sql immutable as $$
   select case p_plek when 'floats-technisch' then 'Technische dienst' end
 $$;
 
--- hoort een notitie bij dat deel: afdeling of "Gericht aan"
+-- hoort een notitie bij dat deel: (een van de) afdeling(en) of "Gericht aan"
 create or replace function public.voorraad_logpast(p_e jsonb, p_f text) returns boolean
 language sql immutable as $$
   select coalesce(jsonb_typeof(p_e) = 'object' and (p_e ->> 'dept' = p_f
+    or (jsonb_typeof(p_e -> 'depts') = 'array' and (p_e -> 'depts') ? p_f)
     or (jsonb_typeof(p_e -> 'to') = 'array' and (p_e -> 'to') ? p_f)), false)
 $$;
 

@@ -72,7 +72,7 @@ window.DV_DOORLOPEND={
   record:function(logs,K,slot){var d=logs[K+'_rt-'+slot.day.slice(0,7)],dd=d&&d.r&&d.r[slot.day.slice(8)];return (dd&&dd[slot.hm])||null},
   day:function(logs,K,day){var d=logs[K+'_rt-'+day.slice(0,7)];return (d&&d.r&&d.r[day.slice(8)])||{}}
 };
-/* Logboek (logboek.js): logboek/<plek>_<JJJJ-MM> {e:{<id>:{t,room,guest,text,action,dept,solved,to,urgent,by,f,done,reopen,gone}}}
+/* Logboek (logboek.js): logboek/<plek>_<JJJJ-MM> {e:{<id>:{t,room,guest,text,action,dept,depts,solved,to,urgent,by,f,done,reopen,gone}}}
    Bij het noteren kiest de medewerker of het is opgelost (solved). Een notitie staat open zolang ze niet is opgelost
    (of weer is opengezet). */
 window.DV_LOGBOEK={
@@ -86,7 +86,7 @@ window.DV_LOGBOEK={
       Object.keys(e).forEach(function(k){
         var x=e[k];if(!x||x.gone||!x.t)return;
         var done=x.done&&x.done.at&&!(x.reopen&&x.reopen.at>x.done.at)?x.done:null;
-        out.push({id:k,doc:id,t:x.t,foto:x.foto>0?Math.min(+x.foto,3):0,room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
+        out.push({id:k,doc:id,t:x.t,foto:x.foto>0?Math.min(+x.foto,3):0,room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',depts:Array.isArray(x.depts)&&x.depts.length?x.depts.filter(function(d){return typeof d==='string'}):x.dept?[x.dept]:[],by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
           done:done,reopen:x.reopen||null,open:!done&&(typeof x.solved==='boolean'||!!x.action),
           f:Object.keys(x.f||{}).map(function(i){var y=x.f[i]||{};return {id:i,t:y.t||'',by:y.by||'',text:y.text||''}}).filter(function(y){return y.text}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:0})});
       });

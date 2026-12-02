@@ -53,7 +53,7 @@ var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei
 /* standaard afdelingen (plekken.js); Admin kan ze aanpassen (instelling afd) */
 var AFD0=(P&&P.logAfd)||C.afd0||['Algemeen'];
 var MAXFOTO=3,FOTOPX=800,FOTOQ=0.6;
-var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'open',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
+var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'open',month:null,q:'',who:'',fdept:'',inline:null,to:[],depts:[],solved:null,root:null};
 var toastT;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -72,15 +72,15 @@ function toast(msg){
 }
 function afd(){if(LF)return [LF];var a=S.cfg&&S.cfg.afd;a=Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[];return a.length?a:AFD0}
 function names(){var a=S.cfg&&S.cfg.to;return Array.isArray(a)?a.filter(function(x){return typeof x==='string'&&x.trim()}):[]}
-function all(){var es=C.entries(S.docs,KEY);return LF?es.filter(function(x){return x.dept===LF||x.to.indexOf(LF)>=0}):es}
+function all(){var es=C.entries(S.docs,KEY);return LF?es.filter(function(x){return x.depts.indexOf(LF)>=0||x.to.indexOf(LF)>=0}):es}
 
 /* ---------- concept: wat je aan het typen was blijft staan als je naar een andere pagina gaat ---------- */
 function draftGet(){try{return JSON.parse(sessionStorage.getItem('dv.lbDraft')||'null')||{}}catch(e){return {}}}
 function draftSet(o){try{if(o)sessionStorage.setItem('dv.lbDraft',JSON.stringify(o));else sessionStorage.removeItem('dv.lbDraft')}catch(e){}}
 function draftKeep(){
   var f=$('#lb-form');if(!f)return;
-  var o={room:$('#lb-room').value,guest:$('#lb-guest').value,text:$('#lb-text').value,action:$('#lb-action').value,to:S.to,urgent:$('#lb-urgent').checked,dept:S.dept,solved:S.solved};
-  draftSet(o.room||o.guest||o.text||o.action||o.to.length||o.urgent||o.dept||o.solved!==null?o:null);
+  var o={room:$('#lb-room').value,guest:$('#lb-guest').value,text:$('#lb-text').value,action:$('#lb-action').value,to:S.to,urgent:$('#lb-urgent').checked,depts:S.depts,solved:S.solved};
+  draftSet(o.room||o.guest||o.text||o.action||o.to.length||o.urgent||o.depts.length||o.solved!==null?o:null);
 }
 
 /* ---------- formulier ---------- */
@@ -91,7 +91,7 @@ function toHtml(){
 }
 function formHtml(){
   var d=draftGet();S.to=Array.isArray(d.to)?d.to.filter(function(n){return names().indexOf(n)>=0}):[];
-  S.dept=LF||(d.dept&&typeof d.dept==='string'?d.dept:'');S.solved=typeof d.solved==='boolean'?d.solved:null;
+  S.depts=LF?[LF]:Array.isArray(d.depts)?d.depts.filter(function(a){return afd().indexOf(a)>=0}):[];S.solved=typeof d.solved==='boolean'?d.solved:null;
   return '<form class="lb-form" id="lb-form" novalidate>'
     +'<div class="lb-row2"><div class="field"><label for="lb-room">Kamer</label><input class="input" id="lb-room" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="hotelgast" value="'+esc(d.room||'')+'"></div>'
     +'<div class="field"><label for="lb-guest">Naam gast</label><input class="input" id="lb-guest" autocomplete="off" maxlength="80" value="'+esc(d.guest||'')+'"></div></div>'
@@ -100,7 +100,7 @@ function formHtml(){
     +'<div class="field"><span class="lb-lab">Foto <small>optioneel, hooguit '+MAXFOTO+'</small></span><div class="lb-pics" id="lb-pics">'+picsHtml()+'</div></div>'
     +'<div class="field"><span class="lb-lab" id="lb-sol-l">Is het opgelost?</span><div class="lb-to" role="group" aria-labelledby="lb-sol-l">'
       +'<button type="button" class="lb-chip ok" data-solved="ja" aria-pressed="'+(S.solved===true)+'">Ja, opgelost</button><button type="button" class="lb-chip no" data-solved="nee" aria-pressed="'+(S.solved===false)+'">Nee, nog open</button></div></div>'
-    +'<div class="field"><span class="lb-lab" id="lb-dept-l">Afdeling</span><div class="lb-to" role="group" aria-labelledby="lb-dept-l" id="lb-deptbox">'+deptChips()+'</div></div>'
+    +'<div class="field"><span class="lb-lab" id="lb-dept-l">Afdeling <small>'+(LF?'':'één of meer')+'</small></span><div class="lb-to" role="group" aria-labelledby="lb-dept-l" id="lb-deptbox">'+deptChips()+'</div></div>'
     +'<div id="lb-tobox">'+toHtml()+'</div>'
     +'<label class="lb-urgent"><input type="checkbox" id="lb-urgent"'+(d.urgent?' checked':'')+'><span><b>Dringend</b> <small>moet vandaag nog worden opgepakt</small></span></label>'
     +'<div class="field"><label for="lb-naam">Je naam</label><input class="input" id="lb-naam" autocomplete="name" maxlength="60" value="'+esc((ls('naam')||'').trim())+'"></div>'
@@ -177,10 +177,11 @@ function saveNew(){
   var text=$('#lb-text').value.trim(),nf=$('#lb-naam'),nm=nf.value.trim(),btn=$('#lb-save');
   if(!text){msg('Vul in wat het probleem of de opmerking is.');$('#lb-text').focus();return}
   if(S.solved===null){msg('Kies of het is opgelost.');return}
-  if(!S.dept){msg('Kies de afdeling.');return}
+  if(!S.depts.length){msg('Kies de afdeling.');return}
+  S.depts.sort(function(p,q){return afd().indexOf(p)-afd().indexOf(q)});
   if(!nm){msg('Vul je naam in.');nf.focus();return}
   ls('naam',nm);
-  var now=new Date(),id=newId(),e={},pics=S.pics.slice(),rec={foto:pics.length,t:now.toISOString(),dept:S.dept,solved:S.solved,room:$('#lb-room').value.trim(),guest:$('#lb-guest').value.trim(),text:text,action:$('#lb-action').value.trim(),to:S.to.slice(),urgent:$('#lb-urgent').checked&&!S.solved,by:nm};
+  var now=new Date(),id=newId(),e={},pics=S.pics.slice(),rec={foto:pics.length,t:now.toISOString(),dept:S.depts[0],depts:S.depts.slice(),solved:S.solved,room:$('#lb-room').value.trim(),guest:$('#lb-guest').value.trim(),text:text,action:$('#lb-action').value.trim(),to:S.to.slice(),urgent:$('#lb-urgent').checked&&!S.solved,by:nm};
   if(S.solved)rec.done={at:rec.t,by:nm,note:''};
   e[id]=rec;
   var path='logboek/'+KEY+'_'+ymd(now).slice(0,7),patch={page:KEY,e:e};
@@ -189,7 +190,7 @@ function saveNew(){
   /* eerst de foto's (elk een eigen document), dan pas de notitie */
   Promise.all(pics.map(function(p,i){var fp='logfoto/'+KEY+'_'+id+'-'+(i+1);S.fotos[fp]=p.img;return S.db.doc(fp).set({page:KEY,img:p.img,w:p.w,h:p.h})}))
   .then(function(){return S.db.doc(path).get()}).then(function(s){return s.exists?S.db.doc(path).update(patch):S.db.doc(path).set(patch)}).then(function(){
-    draftSet(null);S.to=[];S.dept=LF;S.solved=null;S.pics=[];
+    draftSet(null);S.to=[];S.depts=LF?[LF]:[];S.solved=null;S.pics=[];
     var box=$('#lb-formbox');if(box)box.innerHTML=formHtml();
     if(PAGE){S.formOpen=false;syncForm()}
     toast('Genoteerd in het logboek.');renderList(true);
@@ -199,10 +200,10 @@ function saveNew(){
 /* ---------- notities tonen ---------- */
 function match(x){
   if(S.who&&x.to.indexOf(S.who)<0)return false;
-  if(S.fdept&&x.dept!==S.fdept)return false;
+  if(S.fdept&&x.depts.indexOf(S.fdept)<0)return false;
   if(!S.q)return true;
   var q=S.q.toLowerCase();
-  return [x.room,x.guest,x.text,x.action,x.by,x.dept,x.to.join(' ')].concat(x.f.map(function(f){return f.text+' '+f.by})).join(' ').toLowerCase().indexOf(q)>=0;
+  return [x.room,x.guest,x.text,x.action,x.by,x.depts.join(' '),x.to.join(' ')].concat(x.f.map(function(f){return f.text+' '+f.by})).join(' ').toLowerCase().indexOf(q)>=0;
 }
 function inlineHtml(x){
   var k=S.inline.kind,lab={done:'Hoe is het opgelost? <small>optioneel</small>',f:'Aanvulling',reopen:'Waarom staat dit weer open? <small>optioneel</small>',del:'Reden van verwijderen <small>optioneel</small>'}[k];
@@ -215,7 +216,7 @@ function inlineHtml(x){
 function entryHtml(x,metDag){
   var who=[x.room?'Kamer '+x.room:'',x.guest].filter(Boolean).join(' · ');
   var pills=(x.open&&x.urgent?'<span class="pill bad">Dringend</span>':'')+(x.open?'<span class="pill warn">Nog open</span>':x.done?'<span class="pill good">Opgelost</span>':'')
-    +(x.dept?'<span class="pill">'+esc(x.dept)+'</span>':'')+(x.to.length?'<span class="pill">Voor '+esc(x.to.join(', '))+'</span>':'');
+    +x.depts.map(function(d){return '<span class="pill">'+esc(d)+'</span>'}).join('')+(x.to.length?'<span class="pill">Voor '+esc(x.to.join(', '))+'</span>':'');
   var h='<article class="lb-e'+(x.open?(x.urgent?' urgent':' open'):x.done?' done':'')+'" data-id="'+esc(x.id)+'" data-doc="'+esc(x.doc)+'">'
     +'<div class="lb-top"><b class="lb-time">'+esc(metDag?dagTijd(x.t):tijd(x.t))+'</b>'+(who?'<span class="lb-who">'+esc(who)+'</span>':'')+'<span class="lb-pills">'+pills+'</span></div>'
     +'<p class="lb-text" translate="no">'+esc(x.text)+'</p>'
@@ -297,8 +298,13 @@ function onClick(ev){
     var n=el.getAttribute('data-to'),i=S.to.indexOf(n);if(i>=0)S.to.splice(i,1);else S.to.push(n);
     el.setAttribute('aria-pressed',String(i<0));draftKeep();return;
   }
-  if(el.hasAttribute('data-dept')||el.hasAttribute('data-solved')){
-    if(el.hasAttribute('data-dept'))S.dept=el.getAttribute('data-dept');else S.solved=el.getAttribute('data-solved')==='ja';
+  if(el.hasAttribute('data-dept')){
+    if(LF)return;
+    var dn=el.getAttribute('data-dept'),di=S.depts.indexOf(dn);if(di>=0)S.depts.splice(di,1);else S.depts.push(dn);
+    el.setAttribute('aria-pressed',String(di<0));msg('');draftKeep();return;
+  }
+  if(el.hasAttribute('data-solved')){
+    S.solved=el.getAttribute('data-solved')==='ja';
     [].forEach.call(el.parentNode.children,function(b){b.setAttribute('aria-pressed',String(b===el))});msg('');draftKeep();return;
   }
   if(el.hasAttribute('data-picdel')){S.pics.splice(+el.getAttribute('data-picdel'),1);picsSync();return}
@@ -336,7 +342,7 @@ function bind(){
     else if(ev.target.classList.contains('lb-file'))addPics(ev.target);
   });
 }
-function deptChips(){return afd().map(function(a){return '<button type="button" class="lb-chip" data-dept="'+esc(a)+'" aria-pressed="'+(S.dept===a)+'">'+esc(a)+'</button>'}).join('')}
+function deptChips(){return afd().map(function(a){return '<button type="button" class="lb-chip" data-dept="'+esc(a)+'" aria-pressed="'+(S.depts.indexOf(a)>=0)+'">'+esc(a)+'</button>'}).join('')}
 function deptOpts(){return '<option value="">Afdeling: alle</option>'+afd().map(function(a){return '<option'+(S.fdept===a?' selected':'')+'>'+esc(a)+'</option>'}).join('')}
 function whoHtml(){
   var ns=names();
@@ -358,7 +364,7 @@ function syncForm(){
 }
 function buildPage(){
   S.root=view;
-  var d=draftGet();S.formOpen=!!(d.text||d.action||d.room||d.guest||d.dept||typeof d.solved==='boolean');
+  var d=draftGet();S.formOpen=!!(d.text||d.action||d.room||d.guest||(d.depts&&d.depts.length)||typeof d.solved==='boolean');
   view.innerHTML='<section class="stack lb-page"><div class="lb-head"><div><h2>Logboek</h2><span class="muted">Belangrijke opmerkingen van gasten en collega\'s, met de actie en of het is opgelost.</span></div>'
     +'<button type="button" class="btn primary" id="lb-new" aria-controls="lb-formbox">Nieuwe notitie</button></div>'
     +'<div class="card" id="lb-formbox" hidden>'+formHtml()+'</div>'
