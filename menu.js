@@ -62,7 +62,10 @@ if(whereEl&&SES&&mod!=='start'){
 }
 
 function isOpen(){return !panel.hidden}
-function open(){panel.hidden=false;btn.setAttribute('aria-expanded','true');var f=panel.querySelector('a');if(f)f.focus()}
+/* het paneel ligt over de pagina, direct onder de rij met de menuknop; de kaart scrollt binnen het scherm */
+function place(){var r=(top.querySelector('.top-in')||top).getBoundingClientRect();var b=Math.max(0,Math.round(r.bottom));panel.style.setProperty('--menu-top',b+'px');panel.style.top=b+'px'}
+window.addEventListener('resize',function(){if(isOpen())place()});
+function open(){place();panel.hidden=false;btn.setAttribute('aria-expanded','true');var f=panel.querySelector('a');if(f)f.focus()}
 function close(focusBtn){if(!isOpen())return;panel.hidden=true;btn.setAttribute('aria-expanded','false');if(focusBtn)btn.focus()}
 btn.addEventListener('click',function(ev){ev.stopPropagation();if(isOpen())close();else open()});
 panel.addEventListener('click',function(ev){

@@ -78,7 +78,7 @@ css.textContent='.lang-sw{display:inline-flex;gap:2px;padding:2px;border-radius:
   +'.lang-sw button{border:0;background:transparent;color:var(--muted,#675C53);font:inherit;font-size:12.5px;font-weight:700;padding:5px 8px;border-radius:5px;min-height:32px;min-width:36px;cursor:pointer}'
   +'.lang-sw button[aria-pressed="true"]{background:var(--surface,#fff);color:var(--ink,#1F1A16);box-shadow:0 0 0 1px var(--control,#8A7C70)}'
   +'.lang-sw button:focus-visible{outline:3px solid var(--ink,#1F1A16);outline-offset:1px}'
-  +'.top-right{display:flex;align-items:center;gap:8px;margin-left:auto}'
+  +'.top-right{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;max-width:100%}'
   +'.gate-card{position:relative}.gate-card>.lang-sw{position:absolute;top:12px;right:12px}';
 document.head.appendChild(css);
 

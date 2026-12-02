@@ -64,6 +64,9 @@ h2{font-size:22px} h3{font-size:16px}
 .brand-mark{width:12px;height:22px;border-radius:2px 2px 5px 5px;background:var(--accent);flex:none}
 .brand-name{font-family:var(--font-display);font-weight:700;font-size:18px}
 .seg{display:inline-flex;background:var(--surface-2);border-radius:var(--r);padding:3px;gap:3px}
+/* afdelingen en locatie: op een smal scherm scrollt de rij knoppen, de pagina wordt niet breder */
+.top-sw{min-width:0;max-width:100%;flex-wrap:nowrap}.top-sw > *{min-width:0}
+#deptseg{max-width:100%;overflow-x:auto;scrollbar-width:none}#deptseg::-webkit-scrollbar{display:none}#deptseg button{flex:none}
 .seg button{border:0;background:transparent;padding:8px 14px;border-radius:6px;font-weight:600;font-size:13.5px;min-height:38px;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .seg.soft button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
@@ -194,7 +197,7 @@ textarea.input{min-height:90px;font-size:14px;font-family:ui-monospace,Menlo,mon
 <header class="top">
   <div class="wrap top-in">
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Voorraad</span></div>
-    <div class="rowflex" style="gap:8px">
+    <div class="rowflex top-sw" style="gap:8px">
       <span class="where" id="where" hidden></span>
       <div class="seg soft" id="deptseg" role="group" aria-label="Afdeling" hidden></div>
       <div class="seg" id="locseg" role="group" aria-label="Locatie">
