@@ -56,7 +56,7 @@ function pagePlek(){
 function allowed(ses){
   if(!ses)return false;
   if(ses.mgmt||MODULE==='start'||MODULE==='voorraad')return true;
-  if(MODULE==='inkoop')return false;
+  if(MODULE==='inkoop'||MODULE==='overzicht')return false;
   return pagePlek()===ses.plek;
 }
 function forget(all){token=null;try{localStorage.removeItem(TOKEN_KEY);if(all)localStorage.removeItem(PLEK_KEY)}catch(e){}}

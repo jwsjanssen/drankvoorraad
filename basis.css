@@ -374,3 +374,13 @@ table.soptab{width:100%;border-collapse:collapse;font-size:14px}
 .logrow .logd{color:var(--ink)}
 .tabs a[hidden]{display:none}
 
+/* Gedeelde tabel voor overzichten (inkoop › producten, overzicht). Op een telefoon scrollt alleen de tabel. */
+.ptbl-wrap{padding:0;overflow-x:auto}
+.ptbl{width:100%;border-collapse:collapse;font-size:14px}
+.ptbl th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;padding:10px 10px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ptbl td{padding:8px 10px;border-top:1px solid var(--line);vertical-align:top}
+.ptbl tr:first-child td{border-top:0}
+.ptbl td small{display:block;color:var(--muted);font-size:12px;margin-top:2px;font-weight:400}
+.ptbl .r{text-align:right;white-space:nowrap}
+.ptbl td.bad{color:var(--bad);font-weight:700}.ptbl td.warn{color:var(--warn);font-weight:700}
+@media (max-width:520px){.ptbl{font-size:13px}.ptbl th,.ptbl td{padding-left:7px;padding-right:7px}}

@@ -24,7 +24,7 @@ if(where)where.textContent=P?P.loc+' · '+P.area:SES.label;
 if(!P){view.innerHTML='<div class="empty"><h3>Niet beschikbaar</h3><p>Voor deze afdeling wordt de verkoop nog niet bijgehouden.</p></div>';var t0=document.querySelector('.tabs');if(t0)t0.hidden=true;return}
 document.body.setAttribute('data-loc',P.loc.toLowerCase());
 var LOC=P.loc.toLowerCase(),DEPT=KEY.slice(KEY.indexOf('-')+1),MGMT=!!SES.mgmt;
-var CATS=window.DV_CATS||[];
+var CATS=window.DV_CATS||[],K=window.DV_KADE;
 var PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 
 var S={db:null,docs:{},catalog:null,counts:{},ready:{v:false,c:false,n:false},view:'verschil',per:0,q:'',showAll:false,pending:null,busy:false};
@@ -228,7 +228,7 @@ function render(){
   if(modalOpen())return;
   var foc=document.activeElement,qid=foc&&foc.id==='vk-q'?foc.id:null,pos=qid?foc.selectionStart:0;
   view.innerHTML=!loaded()?'<div class="empty"><h3>Verkoop laden…</h3><p>Rapporten, tellingen en producten worden opgehaald.</p></div>'
-    :S.view==='rapporten'?renderRapporten():S.view==='koppelen'?renderKoppelen():renderVerschil();
+    :S.view==='rapporten'?renderRapporten():S.view==='koppelen'?renderKoppelen():S.view==='producten'?renderProducten():renderVerschil();
   if(qid){var el=$('#'+qid);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}}
   setTabs();
 }
@@ -256,10 +256,10 @@ function renderVerschil(){
   var nl=Object.keys(los).length,nw=Object.keys(wis).length;
   if(nl)h+='<div class="note warn spread"><span>'+nl+' kassaknoppen zijn nog niet gekoppeld; die tellen niet mee.</span><a class="btn" href="#koppelen">Koppelen</a></div>';
   if(nw)h+='<div class="note warn spread"><span>Kies welk fust er op de wisseltap zat.</span><a class="btn" href="#rapporten">Kiezen</a></div>';
-  var c=pr.cur.c,pv=pr.prev.c,rows=[],te=0,ta=0;
+  var c=pr.cur.c,pv=pr.prev.c,rows=[],te=0,ta=0,einn=K?K.effInn(c):(c.inn||{});
   Object.keys(exp).forEach(function(id){
     var p=prod(id);if(!p)return;
-    var end=c.qty&&typeof c.qty[id]==='number'?c.qty[id]:null,begin=n0(pv.qty&&pv.qty[id]),inn=n0(c.inn&&c.inn[id]),act=end==null?null:r2(begin+inn-end),price=priceOf(c,id);
+    var end=c.qty&&typeof c.qty[id]==='number'?c.qty[id]:null,begin=n0(pv.qty&&pv.qty[id]),inn=n0(einn[id]),act=end==null?null:r2(begin+inn-end),price=priceOf(c,id);
     var diff=act==null?null:act-exp[id];
     rows.push({id:id,p:p,exp:exp[id],act:act,diff:diff,price:price,val:diff!=null&&price!=null?diff*price:null,begin:begin,inn:inn,end:end});
     if(price!=null){te+=exp[id]*price;if(act!=null)ta+=act*price}
@@ -316,6 +316,27 @@ function doDel(id,btn){
   var naam=$('#vk-dn').value.trim();if(!naam){$('#vk-dm').textContent='Vul je naam in.';return}
   ls('naam',naam);btn.disabled=true;
   S.db.doc('verkoop/'+id).update({gone:new Date().toISOString(),goneBy:naam}).then(function(){closeModal();toast('Rapport verwijderd.')},function(){btn.disabled=false;$('#vk-dm').textContent=FOUT});
+}
+
+/* --- Producten: alles wat er via de kassa is verkocht, over de gekozen rapporten --- */
+function renderProducten(){
+  var rs=reports(),h='<section class="stack"><div><h2>Verkochte producten</h2><p class="muted">Alle kassaknoppen uit de opgeslagen kassarapporten, met aantal en omzet.</p></div>';
+  if(!rs.length)return h+'<div class="card"><p class="muted">Upload eerst een kassarapport.</p><a class="btn" href="#rapporten">Rapporten</a></div></section>';
+  var per=S.vper||'all',now=Date.now(),lim={'30':30,'90':90,'365':365}[per];
+  var sel=rs.filter(function(r){return !lim||now-Date.parse(r.d.to)<=lim*86400000});
+  h+='<div class="seg soft" role="group" aria-label="Periode">'+[['30','30 dagen'],['90','90 dagen'],['365','Jaar'],['all','Alles']].map(function(x){return '<button type="button" data-vper="'+x[0]+'" aria-pressed="'+(per===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>';
+  var o={},tot=0;
+  sel.forEach(function(r){var L=r.d.lines||{};Object.keys(L).forEach(function(k){var l=L[k];if(!l)return;var x=o[k]||(o[k]={k:k,name:l.name,qty:0,total:0});x.qty+=n0(l.qty);x.total+=n0(l.total);tot+=n0(l.total)})});
+  var ks=Object.keys(o).map(function(k){return o[k]}),q=slug(S.q);
+  h+='<p class="muted"><span>'+sel.length+' rapporten</span> · <span>'+ks.length+' kassaknoppen</span> · <span>omzet '+esc(eur(tot))+' incl. btw</span></p>';
+  h+='<input class="input" id="vk-q" type="search" placeholder="Zoek een product" autocomplete="off" value="'+esc(S.q)+'">';
+  if(q)ks=ks.filter(function(x){return x.k.indexOf(q)>=0||slug(partText(mapOf(x.k))).indexOf(q)>=0});
+  ks.sort(function(a,b){return b.total-a.total});
+  if(!ks.length)return h+'<p class="muted">Niets gevonden.</p></section>';
+  h+='<div class="card ptbl-wrap"><table class="ptbl"><thead><tr><th>Kassaknop</th><th class="r">Verkocht</th><th class="r">Omzet</th></tr></thead><tbody>'
+    +ks.map(function(x){var e=mapOf(x.k);return '<tr><td>'+nm(x.name)+'<small>'+(linked(e)?(e.skip||e.wissel>0?esc(partText(e)):nm(partText(e))):'<span>niet gekoppeld</span>')+'</small></td><td class="r num">'+num(x.qty)+'</td><td class="r num">'+esc(eur(x.total))+'</td></tr>'}).join('')
+    +'</tbody></table></div>';
+  return h+'</section>';
 }
 
 /* --- Koppelingen --- */
@@ -398,6 +419,7 @@ document.addEventListener('click',function(ev){
   if(go==='rmpart'){var r=el.closest('.vk-part');if($all('#vk-parts .vk-part').length>1)r.remove();else{$('.vk-ps',r).value='';$('.vk-pa',r).value='';$('.vk-u',r).textContent=''}return}
   if(el.hasAttribute('data-mode')){var m=el.getAttribute('data-mode');$('#modal').setAttribute('data-mode',m);$all('[data-mode]',$('#modal')).forEach(function(b){b.setAttribute('aria-checked',String(b===el))});
     ['parts','wissel','skip'].forEach(function(x){$('#vk-m-'+x).hidden=x!==m});return}
+  if(el.hasAttribute('data-vper')){S.vper=el.getAttribute('data-vper');render();return}
   if(el.hasAttribute('data-per')){S.per=Math.max(0,S.per+(+el.getAttribute('data-per')));S.showAll=false;render();return}
   if(el.hasAttribute('data-map')){openMap(el.getAttribute('data-map'));return}
   if(el.hasAttribute('data-mapsave')){saveMap(el.getAttribute('data-mapsave'),el);return}
@@ -424,7 +446,7 @@ document.addEventListener('dragover',function(ev){if(S.view==='rapporten')ev.pre
 document.addEventListener('drop',function(ev){if(S.view!=='rapporten')return;ev.preventDefault();if(ev.dataTransfer&&ev.dataTransfer.files)readFiles(ev.dataTransfer.files)});
 $('#modal').addEventListener('click',function(ev){if(ev.target.id==='modal'){S.pending=null;closeModal()}});
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&modalOpen()){ev.stopPropagation();S.pending=null;closeModal()}});
-function fromHash(){var v=location.hash.slice(1);S.view=v==='rapporten'||v==='koppelen'?v:'verschil'}
+function fromHash(){var v=location.hash.slice(1);S.view=v==='rapporten'||v==='koppelen'||v==='producten'?v:'verschil'}
 window.addEventListener('hashchange',function(){fromHash();S.q='';if(modalOpen()){S.pending=null;var m=$('#modal');m.hidden=true;m.innerHTML=''}render();window.scrollTo(0,0)});
 fromHash();render();
 

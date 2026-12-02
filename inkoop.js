@@ -17,12 +17,13 @@
 var LOCS={floats:'FLOATS',altstadt:'ALTSTADT',onbekend:'Geen locatie'};
 var DEPTS=window.DV_DEPTS||[{key:'bar',label:'Bar'},{key:'keuken',label:'Keuken'}];
 var GROUPS=window.DV_CATGROUPS||[],CATS=window.DV_CATS||[];
-var VIEWS=['beoordelen','verwerkt','overig'];
+var VIEWS=['beoordelen','verwerkt','overig','producten'];
+var K=window.DV_KADE;
 var MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
 var ALIAS={'g-b-yerseke':'g-b','heineken-en-sligro':'sligro','heineken':'sligro','rombouts-den-leeuw':'rombouts'};
 var ABBR={FL:'fles',BL:'blik',ZK:'zak',PK:'pak',DS:'doos',PT:'pot',EM:'emmer',KP:'pak',BK:'bak',ST:'stuk',VT:'fust',KR:'krat',TR:'tray',RL:'rol',TB:'tube',BS:'bus',KK:'koker',CN:'can'};
 
-var S={db:null,view:'beoordelen',loc:'floats',cat:{},catOk:{},cfg:{},logs:{},logsOk:false,open:null,busy:false,pq:''};
+var S={db:null,view:'beoordelen',loc:'floats',cat:{},catOk:{},cfg:{},logs:{},logsOk:false,counts:{},open:null,busy:false,pq:'',per:'90',prq:''};
 var chain={},toastT,idxCache={};
 
 /* ---------- hulpjes ---------- */
@@ -60,6 +61,13 @@ function index(loc){
   });
   idxCache[loc]={src:c,map:map};return map;
 }
+/* actieve producten op afdeling + naam + tel-eenheid: dezelfde naam en eenheid is hetzelfde product */
+var nameCache={};
+function byName(loc){
+  var c=S.cat[loc];if(!c)return {};if(nameCache[loc]&&nameCache[loc].src===c)return nameCache[loc].map;
+  var map={},it=items(loc);Object.keys(it).sort().forEach(function(pid){var p=it[pid];if(!p||typeof p!=='object'||p.active===false||p.mergedInto)return;var k=K.deptOf(p)+'#'+K.mergeKey(p);if(!map[k])map[k]=pid});
+  nameCache[loc]={src:c,map:map};return map;
+}
 function skips(loc){return (S.cfg[loc]&&S.cfg[loc].skip)||{}}
 function invoices(){
   var a=[];
@@ -89,7 +97,9 @@ function decide(inv,l){
   var pid=index(inv.loc)[rk];
   if(pid&&it[pid]){var rf=it[pid].refs&&it[pid].refs[rk];return {r:'link',pid:pid,f:rf&&rf.f>0?rf.f:(l.sg&&l.sg.f>0?l.sg.f:guessF(l)),rk:rk,auto:true}}
   if(skips(inv.loc)[rk])return {r:'skip',rem:false,rk:rk,auto:true};
-  return {r:'new',sg:proposal(inv,l),rk:rk,auto:true};
+  var sg=proposal(inv,l),same=byName(inv.loc)[(sg.dept||'keuken')+'#'+K.mergeKey(sg)];
+  if(same&&it[same])return {r:'link',pid:same,f:sg.f,rk:rk,auto:true,byName:true};
+  return {r:'new',sg:sg,rk:rk,auto:true};
 }
 /* inkoopprijs per tel-eenheid uit de regel: regelbedrag ÷ aantal (dan zit korting erin), anders de stuksprijs */
 function unitCost(l,f){
@@ -133,7 +143,7 @@ function saveErr(){toast('Opslaan is niet gelukt. Controleer je verbinding en pr
 /* ---------- goedkeuren ---------- */
 function packName(l,f){if(!(f>1))return 'stuk';var m=/^\d+\s*([A-Za-z]+)/.exec(l.p||'');var w=m?m[1].toUpperCase():'';return w==='VT'?'fust':w==='KR'?'krat':'doos'}
 function buildApprove(inv){
-  var loc=inv.loc,it=items(loc),P={},SK={},L={},made={},now=new Date().toISOString(),n={neu:0,upd:0,skip:0},date=inv.v.date||inv.v.sent||'',i=0;
+  var loc=inv.loc,it=items(loc),P={},SK={},L={},made={},now=new Date().toISOString(),n={neu:0,upd:0,skip:0},date=inv.v.date||inv.v.sent||'',i=0,ex=[];
   prodLines(inv).forEach(function(x){
     var l=x.l,d=decide(inv,l),rk=d.rk;
     if(d.r==='skip'){if(d.rem)SK[rk]={d:String(l.d||'').slice(0,80),at:now};L[x.id]={r:'skip'};n.skip++;return}
@@ -142,10 +152,7 @@ function buildApprove(inv){
       pid=d.pid;f=d.f;cost=unitCost(l,f);
       var cur=it[pid],p=P[pid]||(P[pid]={});
       p.refs=p.refs||{};p.refs[rk]={f:f};
-      if(cost!=null&&inv.v.kind!=='c'&&(!cur.pdate||date>=cur.pdate)&&!(p.pdate&&p.pdate>date)){
-        if(typeof cur.price==='number'&&cur.price!==cost)p.pprev=cur.price;
-        p.price=cost;p.pdate=date;p.est=false;
-      }
+      if(cost!=null&&inv.v.kind!=='c'&&(!cur.pdate||date>=cur.pdate)&&!(p.pdate&&p.pdate>date)){p.plast=cost;p.pdate=date;p.est=false}
       if(!cur.sup)p.sup=inv.v.sup;
       n.upd++;
     }else{
@@ -160,14 +167,42 @@ function buildApprove(inv){
       }else if(cost!=null&&P[pid].price==null)P[pid].price=cost;
     }
     L[x.id]={r:d.r,pid:pid,f:f};
+    if(typeof l.q==='number'){var u=Math.round(l.q*f*10000)/10000;ex.push({pid:pid,date:date,units:u,net:typeof l.n==='number'?l.n:(typeof l.e==='number'?l.e*l.q:null),credit:inv.v.kind==='c'})}
   });
-  return {loc:loc,P:P,SK:SK,L:L,n:n,now:now};
+  /* inkoopprijs = gemiddelde van de laatste 90 dagen, gewogen naar aantal (korting zit in het regelbedrag) */
+  var purch=K.purchases(S.logs,loc);
+  Object.keys(P).forEach(function(pid){
+    var cur=it[pid]||{},until=[cur.pdate||'',P[pid].pdate||'',date].sort().pop(),a=K.avgCost(purch,pid,until,90,ex);if(!a)return;
+    if(typeof cur.price==='number'&&Math.abs(cur.price-a.avg)>0.0001)P[pid].pprev=cur.price;
+    P[pid].price=a.avg;P[pid].pavg={n:a.n,units:a.units,at:now.slice(0,10)};
+  });
+  /* geleverd: bij de telling van de afdeling waar de levering bij hoort */
+  var FA={};
+  ex.forEach(function(e){
+    var pr=P[e.pid]&&P[e.pid].name?P[e.pid]:it[e.pid]||{};if(pr.count===false||!(e.units)||loc==='onbekend')return;
+    var dept=K.deptOf(Object.assign({},it[e.pid],P[e.pid])),wk=K.targetWeek(S.counts,loc,dept,date);if(!wk)return;
+    var id=K.countId(loc,dept,wk),f=FA[id]||(FA[id]={loc:loc,dept:dept,week:wk,m:{}});f.m[e.pid]=Math.round(((f.m[e.pid]||0)+e.units)*10000)/10000;
+  });
+  return {loc:loc,P:P,SK:SK,L:L,n:n,now:now,FA:FA};
 }
 function approve(inv){
   var a=buildApprove(inv),jobs=Promise.resolve();
   if(Object.keys(a.P).length)jobs=jobs.then(function(){return write('catalog/'+a.loc,{loc:a.loc,items:a.P})});
   if(Object.keys(a.SK).length)jobs=jobs.then(function(){return write('inkoop/'+a.loc,{skip:a.SK})});
+  Object.keys(a.FA).forEach(function(id){jobs=jobs.then(function(){return addFact(id,a.FA[id],inv.fid)})});
   return jobs.then(function(){return patchInv(inv,{st:'v',at:a.now,by:me(),L:a.L})}).then(function(){return a.n});
+}
+/* zet de geleverde aantallen van één factuur bij een telling; een telling die nog niet bestaat wordt open aangemaakt */
+function addFact(id,fa,fid){
+  var ref=S.db.doc('counts/'+id),m={};m[fid]=fa.m;
+  chain['counts/'+id]=(chain['counts/'+id]||Promise.resolve()).catch(function(){}).then(function(){
+    return ref.get().then(function(s){
+      if(s.exists)return ref.update({fact:m});
+      var nd={loc:fa.loc,week:fa.week,status:'open',startedAt:new Date().toISOString(),qty:{},inn:{},fact:m};if(fa.dept!=='bar')nd.dept=fa.dept;
+      return ref.set(nd);
+    });
+  });
+  return chain['counts/'+id];
 }
 function needName(){if(me())return false;toast('Vul eerst je naam in, bovenaan de pagina.');var el=$('#naam');if(el)el.focus();return true}
 function doApprove(fid){
@@ -205,7 +240,7 @@ function setChrome(){
   document.body.setAttribute('data-loc',S.loc==='altstadt'?'altstadt':'floats');
   $all('.tabs a').forEach(function(a){if(a.getAttribute('href')==='#'+S.view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
 }
-function ready(){return S.logsOk&&S.catOk.floats&&S.catOk.altstadt}
+function ready(){return S.logsOk&&S.countsOk&&S.catOk.floats&&S.catOk.altstadt}
 /* soft = bijwerken omdat er nieuwe gegevens binnenkwamen: dan niet opnieuw tekenen terwijl iemand typt.
    Na een tik van de gebruiker altijd tekenen (op iPhone houdt het naamveld de focus als je op een knop tikt). */
 function render(soft){
@@ -215,7 +250,7 @@ function render(soft){
   var nm=$('#naam');if(nm)ls('naam',nm.value.trim());
   setChrome();
   var y=window.scrollY;
-  $('#view').innerHTML=S.view==='verwerkt'?viewDone():S.view==='overig'?viewOther():viewReview();
+  $('#view').innerHTML=S.view==='verwerkt'?viewDone():S.view==='overig'?viewOther():S.view==='producten'?viewProducts():viewReview();
   window.scrollTo(0,y);
 }
 function invHead(inv,extra){
@@ -232,8 +267,8 @@ function lineHtml(inv,x,ro){
   if(d.r==='skip'){pill='<span class="pill">Geen voorraad</span>';name='<span translate="no">'+esc(sentence(l.d))+'</span>'}
   else if(d.r==='link'&&it[d.pid]){
     var p=it[d.pid],c=unitCost(l,d.f),ch=c!=null&&typeof p.price==='number'&&Math.abs(c-p.price)>0.004;
-    pill='<span class="pill good">Bekend</span>';name='<span translate="no">'+esc(p.name)+'</span> <span class="muted" translate="no">'+esc(p.unit||'')+'</span>';
-    sub=ro?'':(c==null?'Geen prijs op deze regel':('Prijs per '+esc(p.unit||'stuk')+': '+eur(c)+(ch?' <span class="'+(odd(p.price,c)?'ibad':'iwarn')+'">(was '+eur(p.price)+(odd(p.price,c)?', controleer de eenheid':'')+')</span>':'')));
+    pill=d.byName?'<span class="pill good">Zelfde product</span>':'<span class="pill good">Bekend</span>';name='<span translate="no">'+esc(p.name)+'</span> <span class="muted" translate="no">'+esc(p.unit||'')+'</span>';
+    sub=ro?'':(c==null?'Geen prijs op deze regel':('Prijs per '+esc(p.unit||'stuk')+': '+eur(c)+(ch?' <span class="'+(odd(p.price,c)?'ibad':'iwarn')+'">(gemiddeld '+eur(p.price)+(odd(p.price,c)?', controleer de eenheid':'')+')</span>':'')));
   }else if(d.r==='link'){pill='<span class="pill">Product verwijderd</span>';name='<span translate="no">'+esc(sentence(l.d))+'</span>'}
   else{
     var sg=d.sg||proposal(inv,l),c2=unitCost(l,sg.f);
@@ -300,6 +335,37 @@ function viewOther(){
   if(d.length)h+='<h3>Diensten en overgeslagen facturen ('+d.length+')</h3><p class="muted" style="max-width:65ch">Schoonmaak, linnen, software, energie en dergelijke: geen producten voor de voorraad.</p>'+rows(d,true);
   if(!all.length)h+='<div class="card empty"><h3>Niets</h3><p>Hier komen diensten en onleesbare bonnen te staan.</p></div>';
   return h+'</section>';
+}
+
+/* ---------- alle ingekochte producten ---------- */
+/* per product (zelfde naam en eenheid = één product): aantal, totaal, gemiddelde prijs, laagste en hoogste prijs */
+function prodStats(loc,days){
+  var it=items(loc),from=days?new Date(Date.now()-days*86400000).toISOString().slice(0,10):'',g={};
+  K.purchases(S.logs,loc).forEach(function(x){
+    if(x.credit||String(x.date).slice(0,10)<from)return;var p=it[x.pid];if(!p)return;
+    var key=K.deptOf(p)+'#'+K.mergeKey(p),r=g[key]||(g[key]={p:p,pids:{},units:0,net:0,n:0,min:null,max:null,last:null,lastDate:'',sups:{},invs:{}});
+    r.pids[x.pid]=1;r.invs[x.fid]=1;if(x.sup)r.sups[x.sup]=1;
+    if(x.units>0&&x.net!=null){r.units+=x.units;r.net+=x.net;var c=x.net/x.units;r.min=r.min==null?c:Math.min(r.min,c);r.max=r.max==null?c:Math.max(r.max,c);if(x.date>=r.lastDate){r.last=c;r.lastDate=x.date}}
+  });
+  return Object.keys(g).map(function(k){var r=g[k];r.avg=r.units>0?r.net/r.units:null;r.np=Object.keys(r.pids).length;r.ni=Object.keys(r.invs).length;return r})
+    .sort(function(a,b){return b.net-a.net});
+}
+function viewProducts(){
+  var loc=S.loc==='onbekend'?'floats':S.loc,days=S.per==='all'?0:+S.per,rows=prodStats(loc,days),q=S.prq.trim().toLowerCase();
+  if(q)rows=rows.filter(function(r){return (r.p.name+' '+r.p.cat+' '+Object.keys(r.sups).join(' ')).toLowerCase().indexOf(q)>=0});
+  var tot=0;rows.forEach(function(r){tot+=r.net});
+  var h='<section class="stack"><div class="spread"><div><h2>Ingekochte producten · '+esc(LOCS[loc])+'</h2><span class="muted">'+rows.length+' producten · '+eur(tot)+' excl. btw, uit goedgekeurde facturen</span></div>'
+    +'<div class="seg soft" role="group" aria-label="Periode">'+[['30','30 dagen'],['90','90 dagen'],['365','Jaar'],['all','Alles']].map(function(o){return '<button type="button" data-per="'+o[0]+'" aria-pressed="'+(S.per===o[0])+'">'+o[1]+'</button>'}).join('')+'</div></div>'
+    +'<p class="muted" style="max-width:70ch;margin:0">Producten met dezelfde naam en eenheid tellen als één product. De prijs is het gewogen gemiddelde: totaal betaald ÷ totaal ingekocht, dus korting zit erin. Laag–hoog laat zien hoe de prijs per factuur verschilde.</p>'
+    +'<input class="input" id="prq" type="search" placeholder="Zoek product of leverancier" value="'+esc(S.prq)+'" autocomplete="off">';
+  if(!rows.length)return h+'<div class="card empty"><h3>Geen inkoop in deze periode</h3><p>Producten verschijnen hier zodra een factuur is goedgekeurd.</p></div></section>';
+  h+='<div class="card ptbl-wrap"><table class="ptbl"><thead><tr><th>Product</th><th class="r">Ingekocht</th><th class="r">Totaal</th><th class="r">Gem. prijs</th><th class="r">Laag–hoog</th></tr></thead><tbody>'
+    +rows.map(function(r){var spread=r.min!=null&&r.max-r.min>0.005;
+      return '<tr><td><b translate="no">'+esc(r.p.name)+'</b><small><span translate="no">'+esc(r.p.unit||'')+'</span> · '+esc(deptLabel(K.deptOf(r.p)))+' · <span translate="no">'+esc(Object.keys(r.sups).join(', '))+'</span> · '+r.ni+' factu'+(r.ni===1?'ur':'ren')+(r.np>1?' · <span class="pill warn">'+r.np+' samengevoegd</span>':'')+'</small></td>'
+        +'<td class="r num">'+num(Math.round(r.units*100)/100)+'</td><td class="r num">'+eur(r.net)+'</td><td class="r num"><b>'+eur(r.avg)+'</b>'+(r.last!=null&&Math.abs(r.last-r.avg)>0.005?'<small>laatst '+eur(r.last)+'</small>':'')+'</td>'
+        +'<td class="r num">'+(r.min==null?'–':spread?eur(r.min)+' – '+eur(r.max):eur(r.min))+'</td></tr>'}).join('')
+    +'</tbody></table></div></section>';
+  return h;
 }
 
 /* ---------- een regel aanpassen ---------- */
@@ -378,12 +444,14 @@ document.addEventListener('click',function(ev){
   if((b=t.closest('#l-mode button'))){setMode(b.dataset.mode);if(b.dataset.mode==='link')pickList();return}
   if((b=t.closest('[data-pick]'))){S.edit.pid=b.getAttribute('data-pick');pickList();costHint();return}
   if(t.closest('#l-save')){saveLine();return}
+  var pb=t.closest('[data-per]');if(pb&&S.view==='producten'){S.per=pb.getAttribute('data-per');render();return}
 });
 document.addEventListener('change',function(ev){var el=ev.target;if(el.id==='naam'){var v=el.value.trim();el.value=v;ls('naam',v);if(v)$('#toast').hidden=true}});
 var qT;
 document.addEventListener('input',function(ev){
   var el=ev.target;
   if(el.id==='l-q'){S.pq=el.value;clearTimeout(qT);qT=setTimeout(pickList,150);return}
+  if(el.id==='prq'){S.prq=el.value;clearTimeout(qT);qT=setTimeout(function(){var pos=el.selectionStart;render();var n=$('#prq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}},200);return}
   if(el.id==='l-fval'||el.id==='l-unit'){costHint()}
 });
 document.addEventListener('keydown',function(ev){
@@ -405,6 +473,7 @@ window.claude.use('db').then(function(db){
     db.doc('catalog/'+loc).onSnapshot(function(s){S.cat[loc]=s.exists?s.data():{items:{}};S.catOk[loc]=true;render(true)});
     db.doc('inkoop/'+loc).onSnapshot(function(s){S.cfg[loc]=s.exists?s.data():null;render(true)});
   });
+  db.collection('counts').limit(1000).onSnapshot(function(qs){var o={};qs.docs.forEach(function(d){o[d.id]=d.data()});S.counts=o;S.countsOk=true;render(true)});
   db.collection('inkooplog').limit(1000).onSnapshot(function(qs){
     var o={};qs.docs.forEach(function(d){o[d.id]=d.data()});
     S.logs=o;S.logsOk=true;

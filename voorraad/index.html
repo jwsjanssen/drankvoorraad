@@ -219,6 +219,7 @@ textarea.input{min-height:90px;font-size:14px;font-family:ui-monospace,Menlo,mon
 <script src="../config.js"></script>
 <script>window.DV_PREFIXES=['catalog','counts','logboek'];/* logboek: de knop rechtsonder voor de receptie (logboek.js) */</script>
 <script src="../backend.js"></script>
+<script src="../kade.js"></script>
 <script src="../logboek.js"></script>
 <script src="../menu.js"></script>
 <script>
@@ -273,6 +274,9 @@ var S={
   db:null, user:null, dl:null, failed:null, slow:false, saveState:'', showAllUse:false, sig:''
 };
 if(LOCKED){S.loc=SES.loc;S.dept=SES.dept}
+/* ?p=<plek> (vanuit het menu): meteen de voorraad van die locatie en afdeling */
+else{var pk=(/[?&]p=([a-z]+)-([a-z]+)/.exec(location.search)||[]);if(pk[1]&&LOCS[pk[1]]){S.loc=pk[1];S.dept=pk[2];ls('loc',S.loc);ls('dept',S.dept)}}
+var K=window.DV_KADE;
 var NOW_WEEK=S.week;
 
 /* ---------- gegevens lezen ---------- */
@@ -298,7 +302,10 @@ function cnt(loc,week){
   var id=cid(loc,week),b=S.counts[id],o=S.overlay[id];
   if(!b&&!o)return null;
   var c=Object.assign({loc:loc,week:week,status:'open'},b||{});
-  c.qty=Object.assign({},b&&b.qty,o&&o.qty); c.inn=Object.assign({},b&&b.inn,o&&o.inn);
+  c.qty=Object.assign({},b&&b.qty,o&&o.qty);
+  /* geleverd: zelf ingevuld (innm) gaat voor, anders uit de goedgekeurde facturen (innf) */
+  var man=Object.assign({},b&&b.inn,o&&o.inn);c.innm=man;c.innf=K.factInn(b);c.inn=Object.assign({},c.innf);
+  Object.keys(man).forEach(function(k){if(typeof man[k]==='number')c.inn[k]=man[k]});c._eff=true;
   return c;
 }
 function doneCounts(loc){
@@ -311,6 +318,7 @@ function n0(v){return typeof v==='number'?v:0}
 /* per product: begin + geleverd - eind = verbruik */
 function analyse(loc,c,prev){
   var it=itemsOf(loc),ids={},rows=[],gap=prev?Math.max(1,weeksBetween(prev.week,c.week)):null;
+  if(!c._eff)c=Object.assign({},c,{inn:K.effInn(c),_eff:true});
   Object.keys(it).forEach(function(id){if(it[id]&&it[id].active!==false&&it[id].count!==false)ids[id]=1});
   [c.qty,c.inn,prev&&prev.qty].forEach(function(m){if(m)Object.keys(m).forEach(function(id){if(n0(m[id])>0&&it[id])ids[id]=1})});
   Object.keys(ids).forEach(function(id){
@@ -451,7 +459,10 @@ function rowInfo(x,c,prev){
   }else{
     o.val=inn==null?null:r2(inn/pack);o.done=inn!=null&&inn>0;
     o.sub=pack>1?'per '+esc(p.packName||'verpakking')+' van '+pack+' × '+esc(p.unit):'per '+esc(p.unit);
+    var fi=c&&c.innf&&typeof c.innf[x.id]==='number'?c.innf[x.id]:null,mi=c&&c.innm&&typeof c.innm[x.id]==='number';
     if(inn&&pack>1)o.note='= '+num(inn)+' × '+p.unit+' geleverd';
+    if(fi!=null&&!mi)o.note=(o.note?o.note+' · ':'')+'uit de facturen';
+    else if(fi!=null&&mi&&Math.abs(fi-inn)>0.05){o.warn=true;o.note=(o.note?o.note+' · ':'')+'facturen zeggen '+num(fi)+' × '+p.unit}
   }
   return o;
 }
@@ -468,7 +479,7 @@ function renderTellen(){
   h+='</section>';
   if(list.length){
     h+='<details class="help card"'+(ls('help')==='0'?'':' open')+'><summary>Zo werkt de wekelijkse telling</summary><ol>'
-      +'<li><b>Leveringen invoeren.</b> Vul in wat er sinds de vorige telling is binnengekomen (pakbon of factuur), per krat, doos of fust.</li>'
+      +'<li><b>Leveringen controleren.</b> Wat op goedgekeurde facturen staat, is al ingevuld. Vul alleen aan wat er zonder factuur is binnengekomen, per krat, doos of fust.</li>'
       +'<li><b>Voorraad tellen.</b> Tel per product wat er staat, in losse flessen. Een aangebroken fles of fust schat je in tienden: 2,4 is twee volle en één van 40%. Een aangebroken fust kun je ook wegen: tik bij het fust op Wegen.</li>'
       +'<li><b>Afronden.</b> Druk op Afronden als alles geteld is. Pas dan telt de week mee in het overzicht en de bestellijst.</li>'
       +'</ol></details>';
