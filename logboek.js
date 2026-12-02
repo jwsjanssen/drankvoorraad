@@ -53,7 +53,7 @@ var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei
 /* standaard afdelingen (plekken.js); Admin kan ze aanpassen (instelling afd) */
 var AFD0=(P&&P.logAfd)||C.afd0||['Algemeen'];
 var MAXFOTO=3,FOTOPX=800,FOTOQ=0.6;
-var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
+var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'open',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
 var toastT;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -362,7 +362,7 @@ function buildPage(){
   view.innerHTML='<section class="stack lb-page"><div class="lb-head"><div><h2>Logboek</h2><span class="muted">Belangrijke opmerkingen van gasten en collega\'s, met de actie en of het is opgelost.</span></div>'
     +'<button type="button" class="btn primary" id="lb-new" aria-controls="lb-formbox">Nieuwe notitie</button></div>'
     +'<div class="card" id="lb-formbox" hidden>'+formHtml()+'</div>'
-    +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="true">Overzicht</button><button type="button" data-f="open" aria-pressed="false">Nog open</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
+    +'<div class="lb-tools"><div class="seg soft" role="group" aria-label="Wat wil je zien"><button type="button" data-f="ochtend" aria-pressed="false">Overzicht</button><button type="button" data-f="open" aria-pressed="true">Nog open</button><button type="button" data-f="alles" aria-pressed="false">Alles</button></div>'
     +'<select class="input" id="lb-who" aria-label="Gericht aan" hidden>'+whoHtml()+'</select>'
     +'<select class="input" id="lb-dept" aria-label="Afdeling">'+deptOpts()+'</select>'
     +'<input class="input" id="lb-q" type="search" placeholder="Zoek op kamer, naam of tekst" aria-label="Zoeken in het logboek">'
