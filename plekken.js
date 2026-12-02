@@ -3,10 +3,11 @@
    haccp:true = er zijn HACCP-registraties (leveringen, kerntemperaturen, terugkoelen, frituur);
    park:true = hier worden de parkeerplekken beheerd;
    log:true = deze plek heeft een logboek (logboek.js);
-   kamers:true = kamercontrole en kamerborg (kamers.js). */
+   kamers:true = kamercontrole en kamerborg (kamers.js);
+   verkoop:true = verkoop uit de kassa naast de voorraad (verkoop.js). */
 window.DV_PLEKKEN=[
   {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true},
-  {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true},
+  {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true},
   {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping'},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true},

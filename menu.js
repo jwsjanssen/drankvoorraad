@@ -7,7 +7,7 @@ var top=document.querySelector('.top'),brand=document.querySelector('.top .brand
 if(!top||!brand)return;
 var PLEKKEN=window.DV_PLEKKEN||[];
 var here=document.body.getAttribute('data-page')||(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
-var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /* start | voorraad | inkoop | temp | check | haccp | park | log | kamer | borg */
+var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /* start | voorraad | inkoop | temp | check | haccp | park | log | kamer | borg | verkoop */
 var base=mod==='start'?'':'../';
 /* wie is er ingelogd: een afdeling ziet alleen haar eigen plek, management alles */
 var SES=window.DV_SESSION||null,mgmt=!SES||SES.mgmt;
@@ -37,6 +37,7 @@ PLEKKEN.forEach(function(p){
     +chip('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check')
     +(p.log?chip('Logboek',base+'logboek/?p='+p.key,cur&&mod==='log'):'')
     +(p.kamers?chip('Kamercontrole',base+'kamercontrole/?p='+p.key,cur&&mod==='kamer')+chip('Kamerborg',base+'kamerborg/?p='+p.key,cur&&mod==='borg'):'')
+    +(p.verkoop?chip('Verkoop',base+'verkoop/?p='+p.key,cur&&mod==='verkoop'):'')
     +(p.temp?chip('Temperaturen',base+p.key+'/',cur&&mod==='temp'):'')
     +(p.haccp?chip('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'):'')
     +'</span></div>';
