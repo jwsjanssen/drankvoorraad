@@ -8,7 +8,7 @@
         {page, e:{<id>:{t,room,guest,text,action,dept,solved,to:[…],urgent,by,foto,
                         foto = aantal foto's (1-3) in logfoto/<plek>_<id>-<nr> {page,img,w,h}; verkleind tot 800 px,
                         ze komen niet mee met het gewone laden en worden pas opgehaald als iemand ze bekijkt
-                        dept = afdeling waar het over gaat; solved = bij het noteren al opgelost (dan staat done er meteen)
+                        dept = afdeling waar het over gaat (Receptie, Housekeeping, Kamers, Ontbijt, Restaurant, Algemeen); solved = bij het noteren al opgelost (dan staat done er meteen)
                         f:{<id>:{t,by,text}}        aanvullingen
                         done:{at,by,note}           afgehandeld
                         reopen:{at,by,note}         weer opengezet (geldt als het na done ligt)
@@ -42,7 +42,7 @@ var MGMT=!!SES.mgmt,ROOT=SES.root||'../';
 
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'],
     MAAND=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
-var AFD=['Receptie','Kamers','Ontbijt','Restaurant','Algemeen'];
+var AFD=['Receptie','Housekeeping','Kamers','Ontbijt','Restaurant','Algemeen'];
 var MAXFOTO=3,FOTOPX=800,FOTOQ=0.6;
 var S={pics:[],fotos:{},showFoto:{},db:null,cfg:null,docs:{},ready:false,open:false,formOpen:false,filter:'ochtend',month:null,q:'',who:'',fdept:'',inline:null,to:[],dept:'',solved:null,root:null};
 var toastT;
