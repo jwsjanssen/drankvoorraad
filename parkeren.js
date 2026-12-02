@@ -210,7 +210,9 @@ function stayAct(b){
 }
 /* sleutel bij de gast aan- of uitzetten */
 function kgBtn(b){
-  if(!b.keyOut||b.keyBack||b.noshow)return '';
+  /* ook als de sleutel al terug staat (bv. bij Borg terug): op of vóór de vertrekdag kan hij weer mee, om de auto op te halen */
+  if(!b.keyOut||b.noshow||b.kind!=='gast')return '';
+  if(!keyGuest(b)&&b.to<today())return '';
   return keyGuest(b)?'<button type="button" class="btn kgbtn on" data-kg="'+esc(b.id)+'">Sleutel terug</button>':'<button type="button" class="btn kgbtn" data-kg="'+esc(b.id)+'" title="De gast neemt de parkeersleutel mee tijdens het verblijf">Sleutel mee</button>';
 }
 function leaveAct(b){
@@ -218,7 +220,7 @@ function leaveAct(b){
   if(b.to>td)return '<span class="pill">Vertrekt</span>';
   if(!b.keyOut)return '<span class="pill bad">Niet geactiveerd</span>';
   if(needsCheckout(b))return '<button type="button" class="btn primary" data-out="'+esc(b.id)+'">'+(b.keyBack?'Borg terug':'Afmelden')+'</button>'+kgBtn(b);
-  return '<span class="pill good">Afgehandeld</span>';
+  return '<span class="pill good">Afgehandeld</span>'+kgBtn(b);
 }
 function line(b,day,tag,act){
   var late=!b.keyOut&&b.from<today()&&b.to>today();
@@ -407,6 +409,9 @@ function doCheckout(){
 function toggleKey(btn){
   var b=bookings().filter(function(x){return x.id===btn.getAttribute('data-kg')})[0];if(!b||!needName())return;
   var on=!keyGuest(b),f=on?{keyGuest:stamp(),keyGuestBack:null}:{keyGuest:null,keyGuestBack:stamp()};
+  /* sleutel gaat (weer) mee: hij is dan niet meer terug. Komt hij op of na de vertrekdag terug, dan is de sleutel daarmee ook afgemeld. */
+  if(on&&b.keyBack){f.keyBack=null;f.keyBackWas=b.keyBack}
+  if(!on&&b.to<=today())f.keyBack=stamp();
   btn.disabled=true;
   saveBooking(b.doc,b.id,f).then(function(){toast(on?'Sleutel van plek '+spotName(b.spot)+' staat nu bij '+(b.name||'de gast')+'.':'Sleutel van plek '+spotName(b.spot)+' is terug aan de receptie.')},function(){btn.disabled=false;toast('Opslaan lukt niet. Controleer je internetverbinding.')});
 }
