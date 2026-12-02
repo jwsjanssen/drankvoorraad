@@ -143,7 +143,7 @@ function issues(){
       if(!b.keyOut)a.push({b:b,day:b.to,sev:'bad',title:who,text:'Gereserveerd tot '+dayLabel(b.to)+', maar nooit geactiveerd. Zet de reservering op "niet gekomen" of activeer hem alsnog.'});
       else{
         var open=afterOpen(b);
-        if(open.length)a.push({b:b,day:b.to,sev:due?'warn':'bad',tag:'Vertrek',title:who,text:(due?'Vertrekt vandaag':'Vertrokken op '+dayLabel(b.to))+': '+open.join(' en ')+'.'});
+        if(open.length)a.push({b:b,day:b.to,sev:due?'warn':'bad',tag:due&&keyGuest(b)?'Sleutel bij gast':'Vertrek',title:who,text:(due?'Vertrekt vandaag':'Vertrokken op '+dayLabel(b.to))+': '+open.join(' en ')+'.'});
       }
     }
   });
@@ -217,7 +217,7 @@ function leaveAct(b){
   var td=today();
   if(b.to>td)return '<span class="pill">Vertrekt</span>';
   if(!b.keyOut)return '<span class="pill bad">Niet geactiveerd</span>';
-  if(needsCheckout(b))return '<button type="button" class="btn primary" data-out="'+esc(b.id)+'">'+(b.keyBack?'Borg terug':'Afmelden')+'</button>';
+  if(needsCheckout(b))return '<button type="button" class="btn primary" data-out="'+esc(b.id)+'">'+(b.keyBack?'Borg terug':'Afmelden')+'</button>'+kgBtn(b);
   return '<span class="pill good">Afgehandeld</span>';
 }
 function line(b,day,tag,act){
@@ -390,7 +390,7 @@ function openCheckout(bid){
   if(!needName())return;
   var dep=b.dep==='cash'||b.dep==='cc';
   var h='<h2>Plek afmelden</h2>'+summary(b)+'<p class="muted" style="margin-top:-6px">Kamer '+esc(b.room||'?')+' · '+esc(plateFmt(b.plate)||'geen kenteken')+' · '+esc(b.dep==='geen'?'geen borg':b.dep?'borg '+DEP[b.dep].toLowerCase():'borg niet ingevuld')+'</p>'
-    +'<div class="stack pchecks">'+chk('o-back','Parkeersleutel terug',true,b.keyBack?stampText(b.keyBack):keyGuest(b)?'Sleutel was bij de gast sinds '+stampText(b.keyGuest):'')+(dep?chk('o-depback',depBackLabel(b.dep),true,stampText(b.depBack)):'')+'</div>'
+    +'<div class="stack pchecks">'+chk('o-back','Parkeersleutel terug',!keyGuest(b),b.keyBack?stampText(b.keyBack):keyGuest(b)?'De sleutel is bij de gast sinds '+stampText(b.keyGuest)+'. Vink pas aan als hij weer aan de receptie ligt.':'')+(dep?chk('o-depback',depBackLabel(b.dep),true,stampText(b.depBack)):'')+'</div>'
     +'<p class="muted" style="font-size:13.5px">Haal een vinkje weg als dat nog niet is gebeurd; de plek blijft dan in de controle staan.</p>'
     +'<p class="gate-msg" id="o-msg" role="alert" style="min-height:0"></p><div class="spread"><button class="btn ghost" data-bid="'+esc(b.id)+'">Gegevens aanpassen</button><span class="rowflex"><button class="btn ghost" data-close>Annuleren</button><button class="btn primary" id="o-save">Afmelden</button></span></div>';
   openModal(h);$('#modal .sheet').setAttribute('data-bid',bid);
@@ -401,7 +401,7 @@ function doCheckout(){
   if(f.keyBack&&b.keyGuest){f.keyGuest=null;f.keyGuestBack=stamp()}
   if(c)f.depBack=c.checked?(b.depBack||stamp()):null;
   var btn=$('#o-save');btn.disabled=true;btn.textContent='Afmelden…';
-  saveBooking(b.doc,b.id,f).then(function(){closeModal();toast(f.keyBack&&(!c||f.depBack)?'Plek '+spotName(b.spot)+' is afgemeld.':'Opgeslagen. '+cap(afterOpen({keyBack:f.keyBack,dep:b.dep,depBack:c?f.depBack:b.depBack}).join(' en '))+'.')},function(){btn.disabled=false;btn.textContent='Afmelden';$('#o-msg').textContent='Opslaan lukt niet. Controleer je internetverbinding.'});
+  saveBooking(b.doc,b.id,f).then(function(){closeModal();toast(f.keyBack&&(!c||f.depBack)?'Plek '+spotName(b.spot)+' is afgemeld.':'Opgeslagen. '+cap(afterOpen({kind:b.kind,keyOut:b.keyOut,keyGuest:f.keyBack?null:b.keyGuest,keyBack:f.keyBack,dep:b.dep,depBack:c?f.depBack:b.depBack}).join(' en '))+'.')},function(){btn.disabled=false;btn.textContent='Afmelden';$('#o-msg').textContent='Opslaan lukt niet. Controleer je internetverbinding.'});
 }
 /* tussendoor: de gast neemt de parkeersleutel mee (en levert hem later weer in) */
 function toggleKey(btn){
