@@ -11,13 +11,14 @@
    checks:false = (nog) geen checklijsten;
    kamers:true = kamercontrole en kamerborg (kamers.js);
    verkoop:true = verkoop uit de kassa naast de voorraad (verkoop.js);
-   voorraad:true = deze plek telt een eigen voorraad (voorraad/?p=<key>). */
+   voorraad:true = deze plek telt een eigen voorraad (voorraad/?p=<key>);
+   stage:true = de stagiairs: het stageprogramma (stage/, stage.js). Begeleiders en management komen er via het menu. */
 window.DV_PLEKKEN=[
   {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping',logVan:'floats-receptie'},
-  {key:'floats-stage',loc:'FLOATS',area:'Stage',logVan:'floats-receptie'},
+  {key:'floats-stage',loc:'FLOATS',area:'Stage',logVan:'floats-receptie',stage:true},
   {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'altstadt-bar'},
   {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}

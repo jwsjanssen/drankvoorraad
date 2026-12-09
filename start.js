@@ -224,7 +224,7 @@ function renderPlek(p){
       +(s.open?'Tik hieronder op een onderdeel om het af te handelen.':'Er staat op dit moment niets open.')+'</div>';
     h+='<div class="ovgrid">'+(p.park?parkCard(s):'')+(p.checks===false?'':checkCard(s))+((p.log||p.logVan)&&window.DV_LOGBOEK?logCard(p):'')+(s.kamers?kcCard(s)+kbCard(s):'')+(p.temp?tempCard(s):'')+'</div>';
   }
-  h+='<div class="tiles">'+(p.haccp?tile('haccp/?p='+p.key,'HACCP','Leveringen, kerntemperaturen, terugkoelen en frituur'):'')
+  h+='<div class="tiles">'+(p.stage?tile('stage/','Mijn stage','Je missies, weekcheck, quiz en voortgang'):'')+(p.haccp?tile('haccp/?p='+p.key,'HACCP','Leveringen, kerntemperaturen, terugkoelen en frituur'):'')
     +(p.derving?tile('derving/?p='+p.key,'Derving','Weggegooid, kapot, gestolen of verkeerd geboekt, per week'):'')
     +(p.logFilter?'':tile('voorraad/','Voorraad',SES.mgmt?'Tellen, bestellen en producten, per locatie en afdeling':'Tellen, bestellen en de producten van je afdeling'))+'</div></section>';
   return h;

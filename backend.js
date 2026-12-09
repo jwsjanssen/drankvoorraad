@@ -62,6 +62,8 @@ function pagePlek(){
 function allowed(ses){
   if(!ses)return false;
   if(MODULE==='admin')return ses.admin;
+  /* de stage: iedereen die is ingelogd; de database geeft alleen de dossiers waar je stagiair, begeleider of management van bent */
+  if(MODULE==='stage')return true;
   if(ses.admin||MODULE==='start')return true;
   var me=ses.mgmt?null:(window.DV_PLEKKEN||[]).filter(function(x){return x.key===ses.plek})[0];
   /* een afdeling die alleen (een deel van) het logboek heeft: geen voorraad, geen checklijsten als die er nog niet zijn */
@@ -309,6 +311,9 @@ var caps={db:sb?{doc:doc,collection:collection,foto:foto}:null,user:user,downloa
 /* ADMIN: medewerkers en codes beheren (functies voorraad_admin_*; de database controleert zelf of dit ADMIN is) */
 if(sb&&session&&session.admin)caps.admin={call:function(fn,args){
   return sb.rpc(PRE+'admin_'+fn,Object.assign({p_token:token},args||{})).then(function(r){if(r.error){if(noAccess(r.error))expire();throw toErr(r.error)}return r.data})}};
+/* Losse functies van een module (bv. de stage: voorraad_stage_*); de database controleert zelf de sessiesleutel */
+if(sb&&session)caps.rpc={call:function(fn,args){
+  return sb.rpc(PRE+fn,Object.assign({p_token:token},args||{})).then(function(r){if(r.error){if(noAccess(r.error))expire();throw toErr(r.error)}return r.data})}};
 /* Ingelogd met een persoonlijke code: de naam is bekend. Elk naamveld krijgt die naam en wordt verborgen. */
 if(session&&session.naam){
   bodyEl.classList.add('has-naam');

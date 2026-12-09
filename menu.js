@@ -45,8 +45,11 @@ PLEKKEN.forEach(function(p){
     +(p.temp?chip('Temperaturen',base+p.key+'/',cur&&mod==='temp'):'')
     +(p.haccp?chip('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'):'')
     +(p.derving?chip('Derving',base+'derving/?p='+p.key,cur&&mod==='derving'):'')
+    +(p.stage?chip('Mijn stage',base+'stage/',mod==='stage'):'')
     +'</span></div>';
 });
+/* stagebegeleiding: elke medewerker van FLOATS kan begeleider zijn; de stage zelf laat alleen de eigen dossiers zien */
+if(SES&&(SES.admin||SES.loc==='floats')&&!(own&&own.stage))h+='<div class="menu-group">Stage</div>'+link(base+'stage/','Stagebegeleiding',SES.mgmt?'Dossiers, begeleiders en de inhoud van het programma':'De stagiairs die jij begeleidt',mod==='stage');
 if(SES&&SES.admin)h+='<div class="menu-group">Admin</div>'+link(base+'admin/','Medewerkers en codes','Wie mag waar inloggen, met een eigen code',mod==='admin');
 if(SES)h+='<div class="menu-foot"><span>Ingelogd als <b>'+(SES.naam?'<span translate="no">'+esc(SES.naam)+'</span> · ':'')+esc(SES.label)+'</b></span><button type="button" class="menu-out" id="menu-out">Uitloggen</button></div>';
 h+='</nav></div>';
