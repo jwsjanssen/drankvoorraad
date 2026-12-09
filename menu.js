@@ -54,6 +54,7 @@ LOCS.forEach(function(L){
     if(p.verkoop)it.push(item('Verkoop',base+'verkoop/?p='+p.key,cur&&mod==='verkoop'));
     if(p.park)it.push(item('Parkeren',base+'parkeren/?p='+p.key,cur&&mod==='park'));
     if(p.kamers)it.push(item('Kamercontrole',base+'kamercontrole/?p='+p.key,cur&&mod==='kamer'),item('Kamerborg',base+'kamerborg/?p='+p.key,cur&&mod==='borg'));
+    if(p.gevonden)it.push(item('Gevonden voorwerpen',base+'gevonden/?p='+p.key,cur&&mod==='gevonden'));
     if(p.stage)it.push(item('Mijn stage',base+'stage/',mod==='stage'&&own&&own.key===p.key));
     if(!it.length)return;
     afd+=group(esc(p.area),it,isCur(it)||(own&&own.key===p.key)||(cur&&mod!=='log'));

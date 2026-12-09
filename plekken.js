@@ -16,7 +16,7 @@
 window.DV_PLEKKEN=[
   {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true,logVan:'floats-receptie'},
-  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true,diensten:[['Ochtenddienst','06:30'],['Avonddienst','14:30'],['Nachtdienst','22:30']]},
+  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true,gevonden:true,diensten:[['Ochtenddienst','06:30'],['Avonddienst','14:30'],['Nachtdienst','22:30']]},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping',logVan:'floats-receptie'},
   {key:'floats-stage',loc:'FLOATS',area:'Stage',logVan:'floats-receptie',stage:true},
   {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},

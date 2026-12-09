@@ -13,7 +13,7 @@ if(where)where.textContent=SES.label;
 if(SES.loc)document.body.setAttribute('data-loc',SES.loc);
 
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
-var COLS=['check','checklog','park','parklog','temp','templog','logboek','kamer'],D={},got={},ready=false;
+var COLS=['check','checklog','park','parklog','temp','templog','logboek','kamer','gevonden'],D={},got={},ready=false;
 /* management ziet ook wanneer er voor het laatst voorraad is geteld */
 if(SES.mgmt)COLS.push('counts');
 COLS.forEach(function(c){D[c]={}});
@@ -148,6 +148,13 @@ function summary(p){
     if(r.today<r.doel)s.open++;
     s.open+=r.dep+r.late;s.bad+=r.late;
   }
+  if(p.gevonden){
+    /* gevonden voorwerpen (gevonden.js): in bewaring, en hoeveel daarvan langer dan de bewaartermijn (3 maanden) */
+    var g={bew:0,over:0},gr=new Date();gr.setMonth(gr.getMonth()-3);gr=ymd(gr);
+    Object.keys(D.gevonden).forEach(function(id){if(id.indexOf(p.key+'_')!==0)return;var v=(D.gevonden[id]||{}).v||{};
+      Object.keys(v).forEach(function(k){var x=v[k];if(!x||x.gone||!x.wat||(x.st&&x.st!=='bewaard'))return;g.bew++;if(String(x.d||x.t||'').slice(0,10)<=gr)g.over++})});
+    s.gevonden=g;if(g.over)s.open++;
+  }
   if(p.diensten&&window.DV_DIENST){
     var o=window.DV_DIENST.nu(p,new Date());
     if(o){s.ho=o;s.hoDone=window.DV_DIENST.gedaan(D.logboek,p.logVan||p.key,o);if(!s.hoDone){s.open++;if(o.late)s.bad++}}
@@ -212,6 +219,7 @@ function nuCard(s){
     if(r.late)bad.push(nuRow('bad','kamerborg/?p='+p.key,'Kamerborg',n(r.late,'borg','borgen')+' nog in de kas, gast al vertrokken','Openen'));
     if(r.dep)warn.push(nuRow('warn','kamerborg/?p='+p.key,'Kamerborg',r.dep+' vandaag terugbetalen','Openen'));
     if(r.today<r.doel)warn.push(nuRow('warn','kamercontrole/?p='+p.key,'Kamercontrole','Nog '+(r.doel-r.today)+' van '+r.doel+' kamers','Controleren'))}
+  if(s.gevonden&&s.gevonden.over)warn.push(nuRow('warn','gevonden/?p='+p.key+'#termijn','Gevonden voorwerpen',n(s.gevonden.over,'voorwerp','voorwerpen')+' langer dan 3 maanden in bewaring','Opruimen'));
   if(s.temp&&s.temp.set){var t=s.temp;
     if(t.bad)bad.push(nuRow('bad',p.key+'/','Temperaturen',n(t.bad,'koeling','koelingen')+' te warm','Openen'));
     if(t.done<t.total)warn.push(nuRow('warn',p.key+'/','Temperaturen','Nog '+(t.total-t.done)+' van '+t.total+' te meten','Meten'))}
@@ -242,6 +250,7 @@ function metrics(s){
   if(s.park)M.push(['parkeren/?p='+p.key,s.park.sold+'/'+s.park.total,'parkeerplekken bezet']);
   if(s.kamers){var r=s.kamers;M.push(['kamercontrole/?p='+p.key,r.today+'/'+r.doel,'kamers gecontroleerd'+(r.low?' · '+r.low+' met aandacht':'')]);
     M.push(['kamerborg/?p='+p.key,eurFmt(r.sum),'borg in de kas'+(r.borg?' · '+n(r.borg,'borg','borgen'):'')])}
+  if(s.gevonden)M.push(['gevonden/?p='+p.key,String(s.gevonden.bew),s.gevonden.bew===1?'gevonden voorwerp in bewaring':'gevonden voorwerpen in bewaring']);
   if(s.temp&&s.temp.set)M.push([p.key+'/',s.temp.done+'/'+s.temp.total,'koelingen gemeten'+(s.temp.bad?' · '+s.temp.bad+' te warm':'')]);
   return M.length?'<div class="rp-metrics">'+M.map(function(m){return '<a class="rp-m" href="'+m[0]+'"><b>'+esc(m[1])+'</b><span>'+esc(m[2])+'</span></a>'}).join('')+'</div>':'';
 }
