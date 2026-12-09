@@ -1540,6 +1540,7 @@ window.DV_EN={"exact":{"Typ om te zoeken, bv. kip":"Type to search, e.g. chicken
 "Hotel":"Hotel",
 "Je was een tijdje weg. Voer je code opnieuw in.":"You were away for a while. Enter your code again.",
 "Medewerkers en codes":"Staff and codes",
+"Zoek op naam":"Search by name","Alle afdelingen":"All departments","Toon afdeling":"Show department","Admin · alle afdelingen":"Admin · all departments","Geen afdeling":"No department","Geen medewerkers gevonden.":"No staff found.","Oude afdelingscodes":"Old department codes",
 "Wie mag waar inloggen, met een eigen code":"Who can log in where, with their own code",
 "Jouw afdelingen":"Your departments",
 "Medewerkers":"Staff",

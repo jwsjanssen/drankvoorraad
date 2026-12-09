@@ -1,4 +1,4 @@
-/* Medewerkers en codes (alleen ADMIN). Per afdeling de medewerkers; elke medewerker heeft een eigen code
+/* Medewerkers en codes (alleen ADMIN). Eén lijst met namen, per naam de afdelingen; elke medewerker heeft een eigen code
    (4 tot 6 cijfers) en één of meer afdelingen. Met die code logt iemand in en is de naam meteen bekend.
    De codes staan alleen als hash in de database (voorraad_medewerkers); hier zie je een code alleen op het
    moment dat je hem maakt. Oude afdelingscodes blijven werken tot je ze hier uitzet. Zie supabase/medewerkers.sql. */
@@ -7,7 +7,7 @@
 var SES=window.DV_SESSION||null,view=document.getElementById('view');
 if(!SES||!SES.admin){view.innerHTML='';return}
 var PLEKKEN=window.DV_PLEKKEN||[],BEHEER=window.DV_BEHEER||{},INDELING=window.DV_INDELING||[];
-var S={api:null,list:null,err:false,edit:null,busy:false,db:null,lb:{},lbReady:false};
+var S={q:'',f:'',api:null,list:null,err:false,edit:null,busy:false,db:null,lb:{},lbReady:false};
 var LOGS=PLEKKEN.filter(function(p){return p.log}),LB=window.DV_LOGBOEK||{};
 var toastT;
 function $(s,r){return (r||document).querySelector(s)}
@@ -22,8 +22,6 @@ function full(k){
 }
 /* alle afdelingen in de volgorde van het inlogscherm, met ADMIN als laatste */
 function nodes(){var o=[];INDELING.forEach(function(L){L.groepen.forEach(function(g){o.push({head:L.loc+(g.label?' · '+g.label:''),items:g.items})})});o.push({head:'Admin',items:['management']});return o}
-function people(k){return (S.list.medewerkers||[]).filter(function(m){return (m.plekken||[]).indexOf(k)>=0})}
-function hasOld(k){return (S.list.afdelingscodes||[]).indexOf(k)>=0}
 function newCode(){var a=new Uint32Array(1);crypto.getRandomValues(a);return String(1000+a[0]%9000)}
 
 function load(){
@@ -37,26 +35,38 @@ function render(){
     +'<button type="button" class="btn primary" data-new="">Medewerker toevoegen</button></div>';
   var old=(S.list.afdelingscodes||[]).filter(function(k){return k!=='management'});
   if(old.length)h+='<div class="note"><span>De oude afdelingscodes werken nog bij '+old.length+' afdelingen.</span> <span>Zet ze per afdeling uit zodra iedereen daar een eigen code heeft.</span></div>';
-  nodes().forEach(function(g){
-    h+='<h3 class="mw-h">'+esc(g.head)+'</h3><div class="mw-grid">';
-    g.items.forEach(function(k){
-      var ps=people(k);
-      h+='<div class="card mw-node"><div class="spread"><b>'+esc(area(k))+'</b><button type="button" class="btn ghost mw-add" data-new="'+k+'" aria-label="Medewerker toevoegen aan '+esc(full(k))+'">+ Medewerker</button></div>'
-        +(ps.length?'<ul class="mw-list">'+ps.map(function(m){var other=(m.plekken||[]).filter(function(x){return x!==k});
-          return '<li><button type="button" class="mw-row'+(m.actief?'':' off')+'" data-edit="'+esc(m.id)+'"><span>'+nm(m.naam)+(other.length?'<small>ook '+esc(other.map(full).join(', '))+'</small>':'')+'</span>'
-            +(m.actief?(m.code?'':'<span class="pill warn">geen code</span>'):'<span class="pill">niet actief</span>')+'<span class="menu-go" aria-hidden="true">›</span></button></li>'}).join('')+'</ul>'
-          :'<p class="muted mw-none">Nog geen medewerkers.</p>')
-        +(k!=='management'&&hasOld(k)?'<div class="mw-old"><span class="muted">Oude afdelingscode werkt nog</span><button type="button" class="btn ghost" data-old="'+k+'">Uitzetten</button></div>':'')
-        +'</div>';
-    });
-    h+='</div>';
-  });
+  /* één lijst met namen; per naam de afdelingen, gegroepeerd per locatie (Jan Willem, 9 december 2026) */
+  var opts='<option value="">Alle afdelingen</option>'+nodes().map(function(g){return '<optgroup label="'+esc(g.head)+'">'+g.items.map(function(k){return '<option value="'+k+'"'+(S.f===k?' selected':'')+'>'+esc(full(k))+'</option>'}).join('')+'</optgroup>'}).join('');
+  h+='<div class="card mw-card"><div class="mw-tools"><input class="input" id="mw-q" type="search" placeholder="Zoek op naam" autocomplete="off" value="'+esc(S.q)+'" aria-label="Zoek op naam">'
+    +'<select class="input" id="mw-f" aria-label="Toon afdeling">'+opts+'</select></div><ul class="mw-list" id="mw-list"></ul></div>';
+  if(old.length)h+='<div class="card mw-oldcard"><b>Oude afdelingscodes</b>'+old.map(function(k){return '<div class="mw-old"><span>'+esc(full(k))+'</span><button type="button" class="btn ghost" data-old="'+k+'">Uitzetten</button></div>'}).join('')+'</div>';
   h+=logHtml();
   h+='<div class="card mw-uitleg"><h3>Zo werkt het</h3><ul><li>Bij het inloggen kiest iemand de afdeling en voert de eigen code in. Het apparaat onthoudt de afdeling.</li>'
     +'<li>Na 5 minuten zonder tikken vraagt de site opnieuw de code, zodat een collega niet op jouw naam verder werkt. Admin blijft ingelogd.</li>'
     +'<li>Management ziet alles van de afdelingen eronder. Restaurant- en ALTSTADT-management zien ook de inkoop en het overzicht van hun locatie.</li>'
     +'<li>Een code zie je alleen bij het maken. Kwijt? Maak een nieuwe.</li></ul></div>';
   view.innerHTML=h+'</section>';
+  renderList();
+}
+function tags(m){
+  var pl=m.plekken||[];
+  if(pl.indexOf('management')>=0)return '<span class="mw-tag adm">Admin · alle afdelingen</span>';
+  var o=[];nodes().forEach(function(g){var hit=g.items.filter(function(k){return pl.indexOf(k)>=0});
+    if(hit.length)o.push('<span class="mw-tag"><b>'+esc(g.head)+'</b> '+hit.map(function(k){return '<span>'+esc(area(k))+'</span>'}).join(', ')+'</span>')});
+  return o.join('')||'<span class="mw-tag none">Geen afdeling</span>';
+}
+function renderList(){
+  var ul=$('#mw-list');if(!ul)return;
+  var q=(S.q||'').trim().toLowerCase();
+  var ms=(S.list.medewerkers||[]).filter(function(m){
+    if(q&&String(m.naam||'').toLowerCase().indexOf(q)<0)return false;
+    if(S.f&&(m.plekken||[]).indexOf(S.f)<0&&(m.plekken||[]).indexOf('management')<0)return false;
+    return true;
+  }).sort(function(a,b){return (b.actief?1:0)-(a.actief?1:0)||String(a.naam).localeCompare(String(b.naam),'nl',{sensitivity:'base'})});
+  ul.innerHTML=ms.length?ms.map(function(m){
+    return '<li><button type="button" class="mw-row'+(m.actief?'':' off')+'" data-edit="'+esc(m.id)+'"><span class="mw-name">'+nm(m.naam)+'</span><span class="mw-tags">'+tags(m)+'</span>'
+      +(m.actief?(m.code?'':'<span class="pill warn">geen code</span>'):'<span class="pill">niet actief</span>')+'<span class="menu-go" aria-hidden="true">›</span></button></li>'}).join('')
+    :'<li class="muted mw-none">Geen medewerkers gevonden.</li>';
 }
 
 /* ---------- logboek: afdelingen en de namen bij "Gericht aan" (document logboek/<plek>) ---------- */
@@ -169,6 +179,8 @@ document.addEventListener('click',function(ev){
   else if(go==='del')del(b);
   else if(go==='reload'){S.err=false;S.list=null;render();load()}
 });
+document.addEventListener('input',function(ev){if(ev.target.id==='mw-q'){S.q=ev.target.value;renderList()}});
+document.addEventListener('change',function(ev){if(ev.target.id==='mw-f'){S.f=ev.target.value;renderList()}});
 $('#modal').addEventListener('click',function(ev){if(ev.target.id==='modal')closeModal()});
 document.addEventListener('keydown',function(ev){
   if(ev.key==='Escape'&&!$('#modal').hidden)closeModal();
@@ -182,7 +194,7 @@ if(window.claude&&window.claude.use){
     LOGS.forEach(function(P){db.doc('logboek/'+P.key).onSnapshot(function(s){
       S.lb[P.key]=s.exists?s.data():{};S.lbReady=true;
       /* niet opnieuw tekenen terwijl iemand een naam typt */
-      var a=document.activeElement;if(a&&a.id&&a.id.indexOf('lbin-')===0&&a.value)return;
+      var a=document.activeElement;if(a&&a.id&&(a.id.indexOf('lbin-')===0&&a.value||a.id==='mw-q'))return;
       if(S.list)render();
     })});
   });
