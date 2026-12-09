@@ -17,6 +17,7 @@ window.DV_PLEKKEN=[
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping',logVan:'floats-receptie'},
+  {key:'floats-stage',loc:'FLOATS',area:'Stage',logVan:'floats-receptie'},
   {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'altstadt-bar'},
   {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}
@@ -25,12 +26,12 @@ window.DV_PLEKKEN=[
    die ziet alles van de afdelingen eronder (en bij restaurant en ALTSTADT de inkoop en het overzicht van de locatie).
    ADMIN (de plek 'management') ziet alles en beheert de medewerkers en hun codes. Rechten: supabase/medewerkers.sql. */
 window.DV_BEHEER={
-  'mgmt-floats-hotel':{loc:'FLOATS',groep:'Hotel',plekken:['floats-receptie','floats-housekeeping','floats-technisch'],inkoop:false},
+  'mgmt-floats-hotel':{loc:'FLOATS',groep:'Hotel',plekken:['floats-receptie','floats-housekeeping','floats-stage','floats-technisch'],inkoop:false},
   'mgmt-floats-restaurant':{loc:'FLOATS',groep:'Restaurant',plekken:['floats-keuken','floats-bar'],inkoop:true},
   'mgmt-altstadt':{loc:'ALTSTADT',groep:'',plekken:['altstadt-keuken','altstadt-bar'],inkoop:true}
 };
 window.DV_INDELING=[
-  {loc:'FLOATS',groepen:[{label:'Hotel',items:['floats-receptie','floats-housekeeping','floats-technisch','mgmt-floats-hotel']},
+  {loc:'FLOATS',groepen:[{label:'Hotel',items:['floats-receptie','floats-housekeeping','floats-stage','floats-technisch','mgmt-floats-hotel']},
                          {label:'Restaurant',items:['floats-keuken','floats-bar','mgmt-floats-restaurant']}]},
   {loc:'ALTSTADT',groepen:[{label:'',items:['altstadt-keuken','altstadt-bar','mgmt-altstadt']}]}
 ];
