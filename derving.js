@@ -188,11 +188,10 @@ function openEntry(id){
   var e=id?find(id):null;if(id&&!e)return;
   var now=new Date(),day=e?e.day:(S.week===isoWeek(today())?today():addDays(weekMon(S.week),6)),p=e&&e.pid&&S.items[e.pid]?productByName(S.items[e.pid].name):null;
   var h='<h2>'+(e?'Derving aanpassen':'Derving noteren')+'</h2>';
-  var seenN={};h+='<datalist id="d-sug">'+products().filter(function(p){var k=norm(p.name);if(seenN[k])return false;seenN[k]=1;return true}).map(function(p){return '<option value="'+esc(p.name)+'">'}).join('')+suggestions().map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist>';
   h+='<div class="grid2 dvpair">'+field('d-day','Datum','<input class="input" id="d-day" type="date" max="'+today()+'" value="'+esc(day)+'">')
     +field('d-time','Tijdstip','<input class="input" id="d-time" type="time" value="'+esc(e?hm(new Date(e.at)):hm(now))+'">')+'</div>';
   h+='<div class="field"><label for="d-naam">Naam medewerker</label><input class="input" id="d-naam" autocomplete="name" maxlength="60" value="'+esc(e?e.by:(ls('naam')||'').trim())+'"></div>';
-  h+=field('d-x','Artikel','<input class="input" id="d-x" list="d-sug" autocomplete="off" maxlength="80" placeholder="bv. kipfilet" value="'+esc(e?e.x:'')+'">','Kies uit de productlijst als het kan, dan rekent de site de waarde uit.');
+  h+=field('d-x','Artikel','<input class="input" id="d-x" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="Typ om te zoeken, bv. kip" value="'+esc(e?e.x:'')+'" aria-controls="d-hits"><div class="dvhits" id="d-hits" role="listbox" aria-label="Producten" hidden></div>','Kies uit de productlijst als het kan, dan rekent de site de waarde uit.');
   h+='<div class="grid2 dvpair">'+field('d-n','Aantal','<input class="input" id="d-n" inputmode="decimal" autocomplete="off" placeholder="bv. 2,5" value="'+(e?esc(nl(e.n)):'')+'">')
     +field('d-u','Eenheid','<select class="input" id="d-u">'+unitOptions(e?e.u:'stuk',p&&p.unit)+'</select>')+'</div>';
   h+='<div class="field"><span class="flabel" id="d-cat-l">Oorzaak</span><div class="dvseg" role="group" aria-labelledby="d-cat-l" id="d-cat">'
@@ -209,6 +208,24 @@ function openEntry(id){
   setTimeout(function(){if(!e){var f=$('#d-x');if(f)f.focus()}},50);
 }
 /* artikel gekozen uit de productlijst: eenheid van het product voorstellen en de waarde tonen */
+/* Zoeklijst onder het artikelveld. Een <datalist> werkt op telefoons slecht (iPhone toont hem nauwelijks),
+   daarom een eigen lijst: producten uit de productlijst en eerder genoteerde artikelen die passen bij wat je typt. */
+function hits(q){
+  q=norm(q);if(q.length<2)return [];
+  var words=q.split(' '),seen={},a=[];
+  function ok(name){var n=norm(name);return words.every(function(w){return n.indexOf(w)>=0})}
+  function rank(name){var n=norm(name);return n.indexOf(q)===0?0:(' '+n).indexOf(' '+words[0])>=0?1:2}
+  products().forEach(function(p){var k=norm(p.name)+'|'+p.unit;if(!seen[k]&&ok(p.name)){seen[k]=1;a.push({name:p.name,sub:'per '+p.unit+(p.price!==null?' · '+eur(p.price):' · zonder prijs'),r:rank(p.name)})}});
+  suggestions().forEach(function(x){if(ok(x))a.push({name:x,sub:'eerder genoteerd',r:rank(x)+3})});
+  return a.sort(function(x,y){return x.r-y.r||x.name.localeCompare(y.name,'nl')}).slice(0,8);
+}
+function showHits(){
+  var x=$('#d-x'),box=$('#d-hits');if(!x||!box)return;
+  var a=hits(x.value),exact=productByName(x.value);
+  if(!a.length||(exact&&a.length===1&&norm(a[0].name)===norm(x.value))){box.hidden=true;box.innerHTML='';return}
+  box.innerHTML=a.map(function(h){return '<button type="button" role="option" class="dvhit" data-hit="'+esc(h.name)+'"><b translate="no">'+esc(h.name)+'</b><small>'+esc(h.sub)+'</small></button>'}).join('');
+  box.hidden=false;
+}
 function syncForm(pickUnit){
   var x=$('#d-x');if(!x)return;
   var p=productByName(x.value),u=$('#d-u'),hint=$('#d-x-s'),val=$('#d-val');
@@ -284,6 +301,7 @@ document.addEventListener('click',function(ev){
   if(el&&el.closest('.tabs')){ev.preventDefault();var v=el.getAttribute('href').slice(1);try{history.replaceState(null,'',location.pathname+location.search+'#'+v)}catch(e){}setView(v);return}
   el=ev.target.closest('button');if(!el)return;
   if(el.hasAttribute('data-close')){tryClose();return}
+  if(el.hasAttribute('data-hit')){var xi=$('#d-x');xi.value=el.getAttribute('data-hit');S.dirty=true;var bx=$('#d-hits');bx.hidden=true;bx.innerHTML='';syncForm(true);var nn=$('#d-n');if(nn&&!nn.value)nn.focus();return}
   if(el.id==='d-keep'){var w=$('#d-warn');if(w)w.remove();var f=$('#d-x');if(f&&!f.value)f.focus();return}
   if(el.id==='d-drop'){closeModal();return}
   if(el.id==='wprev'){S.week=addWeeks(S.week,-1);render();return}
@@ -301,7 +319,9 @@ document.addEventListener('click',function(ev){
     (S.dl?S.dl.save({filename:name,data:data}):Promise.reject()).then(null,function(){toast('Downloaden lukt niet op dit apparaat.')});return;
   }
 });
-document.addEventListener('input',function(ev){if(ev.target.closest('#modal'))S.dirty=true;var id=ev.target.id;if(id==='d-x'||id==='d-n'||id==='d-pm')syncForm(id==='d-x')});
+document.addEventListener('input',function(ev){if(ev.target.closest('#modal'))S.dirty=true;var id=ev.target.id;if(id==='d-x'||id==='d-n'||id==='d-pm')syncForm(id==='d-x');if(id==='d-x')showHits()});
+/* zoeklijst dicht als je buiten het artikelveld tikt */
+document.addEventListener('pointerdown',function(ev){var bx=$('#d-hits');if(bx&&!bx.hidden&&!ev.target.closest('#d-hits')&&ev.target.id!=='d-x'){bx.hidden=true}});
 document.addEventListener('change',function(ev){if(ev.target.closest('#modal'))S.dirty=true;if(ev.target.id==='d-u')syncForm(false)});
 document.addEventListener('keydown',function(ev){
   if(ev.key==='Escape'&&modalOpen()){tryClose();return}

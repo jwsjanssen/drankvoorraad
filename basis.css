@@ -411,6 +411,12 @@ table.soptab{width:100%;border-collapse:collapse;font-size:14px}
 .dvseg button{border:1px solid var(--control);background:var(--surface);border-radius:var(--r);padding:9px 10px;min-height:46px;font-weight:600;font-size:14px;color:var(--ink)}
 .dvseg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .dvpair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dvhits{display:flex;flex-direction:column;border:1px solid var(--control);border-radius:var(--r);background:var(--surface);overflow:hidden;max-height:300px;overflow-y:auto}
+.dvhit{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;padding:9px 12px;min-height:48px;width:100%}
+.dvhit:first-child{border-top:0}
+.dvhit:hover,.dvhit:focus{background:var(--surface-2)}
+.dvhit b{font-weight:600;overflow-wrap:anywhere}
+.dvhit small{color:var(--muted);font-size:12.5px}
 .dvgrid td{min-width:78px;line-height:1.25}
 .dvgrid td .muted{font-size:11.5px}
 .dvgrid th.dev .linkbtn{font-weight:700;padding:0;text-align:left}
