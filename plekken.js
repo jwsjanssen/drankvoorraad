@@ -16,7 +16,7 @@
 window.DV_PLEKKEN=[
   {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true,logVan:'floats-receptie'},
-  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
+  {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true,diensten:[['Ochtenddienst','06:30'],['Avonddienst','14:30'],['Nachtdienst','22:30']]},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping',logVan:'floats-receptie'},
   {key:'floats-stage',loc:'FLOATS',area:'Stage',logVan:'floats-receptie',stage:true},
   {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},
@@ -80,6 +80,27 @@ window.DV_DOORLOPEND={
    foto,fcap:[bijschrift per foto],kc:<id van de kamercontrole>}}}
    Bij het noteren kiest de medewerker of het is opgelost (solved). Een notitie staat open zolang ze niet is opgelost
    (of weer is opengezet). */
+/* Diensten en overdracht (Jan Willem, 9 december 2026). Een plek met diensten:[[naam,'UU:MM'],…] (op volgorde van de dag)
+   krijgt op de startpagina bij het begin van elke dienst de vraag of de vorige dienst iets over te dragen heeft.
+   Het antwoord staat in het maanddocument van het logboek bij het begin van de dienst:
+     logboek/<plek>_<JJJJ-MM>.ho = {'<JJJJ-MM-DD>_<UUMM>':{t,by,dienst,e}}   e = id van de notitie (geen e = niets bijzonders)
+   Een overdrachtsnotitie is een gewone notitie met ho:'<JJJJ-MM-DD>_<UUMM>'; ze staat niet open (geen actie). Na een uur
+   zonder antwoord geldt de overdracht als te laat; beantwoorden kan tot de volgende dienst begint. */
+window.DV_DIENST={
+  nu:function(p,now){
+    var ds=p&&p.diensten;if(!ds||!ds.length)return null;
+    now=now||new Date();
+    function p2(n){return (n<10?'0':'')+n}
+    for(var back=0;back<2;back++)for(var i=ds.length-1;i>=0;i--){
+      var a=String(ds[i][1]).split(':'),d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-back,+a[0],+a[1]);
+      if(d>now)continue;
+      var day=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+      return {naam:ds[i][0],van:ds[(i+ds.length-1)%ds.length][0],begin:ds[i][1],at:d,day:day,doc:day.slice(0,7),key:day+'_'+ds[i][1].replace(':',''),late:now-d>3600000};
+    }
+    return null;
+  },
+  gedaan:function(docs,K,o){var d=docs&&docs[K+'_'+o.doc];return (d&&d.ho&&d.ho[o.key])||null}
+};
 window.DV_LOGBOEK={
   /* standaard afdelingen bij een notitie; Admin kan ze per logboek aanpassen (logboek/<plek>.afd) */
   afd0:['Receptie','Housekeeping','Kamers','Ontbijt','Restaurant','Technische dienst','Algemeen'],
@@ -91,7 +112,7 @@ window.DV_LOGBOEK={
       Object.keys(e).forEach(function(k){
         var x=e[k];if(!x||x.gone||!x.t)return;
         var done=x.done&&x.done.at&&!(x.reopen&&x.reopen.at>x.done.at)?x.done:null;
-        out.push({id:k,doc:id,t:x.t,foto:x.foto>0?Math.min(+x.foto,12):0,fcap:Array.isArray(x.fcap)?x.fcap:[],kc:x.kc||'',room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',depts:Array.isArray(x.depts)&&x.depts.length?x.depts.filter(function(d){return typeof d==='string'}):x.dept?[x.dept]:[],by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,
+        out.push({id:k,doc:id,t:x.t,foto:x.foto>0?Math.min(+x.foto,12):0,fcap:Array.isArray(x.fcap)?x.fcap:[],kc:x.kc||'',room:x.room||'',guest:x.guest||'',text:x.text||'',action:x.action||'',dept:x.dept||'',depts:Array.isArray(x.depts)&&x.depts.length?x.depts.filter(function(d){return typeof d==='string'}):x.dept?[x.dept]:[],by:x.by||'',to:Array.isArray(x.to)?x.to:[],urgent:!!x.urgent,ho:typeof x.ho==='string'?x.ho:'',
           done:done,reopen:x.reopen||null,open:!done&&(typeof x.solved==='boolean'||!!x.action),
           f:Object.keys(x.f||{}).map(function(i){var y=x.f[i]||{};return {id:i,t:y.t||'',by:y.by||'',text:y.text||''}}).filter(function(y){return y.text}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:0})});
       });

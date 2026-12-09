@@ -141,6 +141,56 @@ body[data-module="start"] .wrap{max-width:1120px}
   .ov-bar{display:none}
   .ov-st{flex:0 1 auto;max-width:62%}
 }
+/* startpagina van één afdeling: nu te doen, overdracht en logboek, kleine cijfers, klaar en later */
+.rp-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:start}
+.rp-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rp-card{padding:12px 14px}
+.rp-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px;min-height:34px}
+.rp-hd h3{font-size:16px;margin:0}
+.rp-hd .btn{flex:none;white-space:nowrap}
+.rp-row{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 4px;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.rp-hd + .rp-row,.rp-hd + .rp-ho .rp-row{border-top:0}
+a.rp-row:hover{background:var(--surface-2)}
+.rp-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rp-t b{font-size:15px}
+.rp-t small{color:var(--muted);font-size:13px}
+.rp-txt{font-size:14.5px;line-height:1.35;overflow-wrap:anywhere}
+.rp-txt .pill{font-size:11.5px;padding:1px 7px;min-height:0;vertical-align:1px}
+.rp-go{flex:none;font-size:13.5px;font-weight:600;color:var(--control);white-space:nowrap}
+.rp-n{flex:none;width:44px;text-align:right;font-size:13.5px;color:var(--muted)}
+.rp-row .ov-bar{flex:0 0 80px}
+.rp-foot{min-height:44px;font-size:13.5px;color:var(--muted)}
+.rp-foot .rp-t{display:block}
+.rp-ho{border-top:1px solid var(--line);background:var(--warn-bg);margin:0 -14px;padding:0 14px}
+.rp-ho.late{background:var(--bad-bg)}
+.rp-hd + .rp-ho{border-top:0}
+.rp-ho + .rp-row{border-top:0}
+.rp-btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.rp-hoform{display:flex;flex-direction:column;gap:8px;padding:0 0 12px 20px}
+.rp-hoform textarea{width:100%}
+.rp-naam{display:flex;align-items:center;gap:10px;font-size:14px}
+.rp-naam .input{flex:1;max-width:260px}
+.rp-hoform .rp-btns{justify-content:flex-start}
+.rp-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.rp-m{display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);text-decoration:none;color:var(--ink)}
+.rp-m:hover{border-color:var(--control)}
+.rp-m b{font-family:var(--font-display);font-size:20px}
+.rp-m span{font-size:12.5px;color:var(--muted);line-height:1.3}
+.rp-line{display:flex;align-items:flex-start;gap:10px;padding:4px 2px;font-size:14px;color:var(--muted);text-decoration:none}
+.rp-line:hover{color:var(--ink)}
+.rp-ico{flex:none;width:18px;text-align:center;font-weight:700}
+.rp-ico.good{color:var(--good)}
+.rp-links{display:flex;flex-wrap:wrap;gap:8px}
+.rp .btn.small{min-height:36px;padding:0 12px;font-size:13.5px}
+.rp a.btn{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)}
+@media (max-width:759px){.rp-grid{grid-template-columns:1fr}}
+@media (max-width:479px){
+  .rp-row .ov-bar{display:none}
+  .rp-go{display:none}
+  .rp-hoform{padding-left:0}
+  .rp-ho .rp-norow{flex-wrap:wrap}
+  .rp-ho .rp-btns{width:100%;justify-content:flex-start;padding-left:20px}
+}
 /* startpagina (overzicht management): chips rechts naast de naam zoals vroeger */
 .plekcard .menu-plek{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;padding:8px 10px;min-height:50px}
 .plekcard .menu-plek b{line-height:inherit}

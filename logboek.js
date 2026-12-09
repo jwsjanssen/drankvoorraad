@@ -14,6 +14,7 @@
                         done:{at,by,note}           afgehandeld
                         reopen:{at,by,note}         weer opengezet (geldt als het na done ligt)
                         gone,goneBy,goneNote}}}     verwijderd, alleen door management
+                        ho = bij een overdracht van de startpagina: '<JJJJ-MM-DD>_<UUMM>' (zie DV_DIENST in plekken.js)
    Een notitie wordt niet achteraf herschreven: verbeteren of aanvullen gaat met een aanvulling, zodat altijd
    te zien blijft wat er wanneer is genoteerd. De rekenregels (open, sinds gisteren) staan in plekken.js: DV_LOGBOEK.
    Een afdeling met logVan schrijft en leest in het logboek van die andere plek (FLOATS: de receptie, ALTSTADT: de bar),
@@ -218,7 +219,7 @@ function inlineHtml(x){
 }
 function entryHtml(x,metDag){
   var who=[x.room?'Kamer '+x.room:'',x.guest].filter(Boolean).join(' · ');
-  var pills=(x.open&&x.urgent?'<span class="pill bad">Dringend</span>':'')+(x.open?'<span class="pill warn">Nog open</span>':x.done?'<span class="pill good">Opgelost</span>':'')
+  var pills=(x.ho?'<span class="pill">Overdracht '+esc(x.ho.slice(11,13)+':'+x.ho.slice(13,15))+'</span>':'')+(x.open&&x.urgent?'<span class="pill bad">Dringend</span>':'')+(x.open?'<span class="pill warn">Nog open</span>':x.done?'<span class="pill good">Opgelost</span>':'')
     +x.depts.map(function(d){return '<span class="pill">'+esc(d)+'</span>'}).join('')+(x.to.length?'<span class="pill">Voor '+esc(x.to.join(', '))+'</span>':'');
   var h='<article class="lb-e'+(x.open?(x.urgent?' urgent':' open'):x.done?' done':'')+'" data-id="'+esc(x.id)+'" data-doc="'+esc(x.doc)+'">'
     +'<div class="lb-top"><b class="lb-time">'+esc(metDag?dagTijd(x.t):tijd(x.t))+'</b>'+(who?'<span class="lb-who">'+esc(who)+'</span>':'')+'<span class="lb-pills">'+pills+'</span></div>'
