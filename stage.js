@@ -27,7 +27,7 @@
   var S = { ik: null, rol: null, dossiers: {}, actief: ss('actief'), view: 'spel', week: null, laden: true };
 
   /* ---------- van wie is welk veld ---------- */
-  var BG_TOP = { naam: 1, start: 1, school: 1, bg1: 1, bg2: 1, pauzes: 1, leerdoelen: 1, bgId: 1, sId: 1, bgNaam: 1, demo: 1 };
+  var BG_TOP = { naam: 1, start: 1, school: 1, bg1: 1, bg2: 1, pauzes: 1, leerdoelen: 1, bgId: 1, sId: 1, bgNaam: 1, bg2Id: 1, demo: 1 };
   function eigenaar(p) {
     var k = p[0];
     if (k === 'id') return 'x';
@@ -80,18 +80,21 @@
     var ik = S.ik || {};
     if (ik.beheer) S.rol = 'beheer';
     else if (ik.id && S.dossiers[ik.id]) S.rol = 'stagiair';
-    else if (ik.id && Object.keys(S.dossiers).some(function (id) { return S.dossiers[id].bgId === ik.id; })) S.rol = 'begeleider';
+    else if (ik.id && Object.keys(S.dossiers).some(function (id) { return S.dossiers[id].bgId === ik.id || S.dossiers[id].bg2Id === ik.id; })) S.rol = 'begeleider';
     else S.rol = null;
   }
   function mijnDossiers() {
     return Object.keys(S.dossiers).map(function (id) { return S.dossiers[id]; })
-      .filter(function (d) { return S.rol === 'beheer' || (S.ik && d.bgId === S.ik.id); })
+      .filter(function (d) { return S.rol === 'beheer' || (S.ik && (d.bgId === S.ik.id || d.bg2Id === S.ik.id)); })
       .sort(function (a, b) { return String(a.naam || '').localeCompare(String(b.naam || '')); });
   }
+  /* tweede begeleider: kijkt mee, tekent niet af en schrijft niets */
+  function meekijker(d) { return !!(d && S.rol === 'begeleider' && S.ik && d.bgId !== S.ik.id && d.bg2Id === S.ik.id); }
   function mijnNaam() { return (S.ik && S.ik.naam) || (S.rol === 'beheer' ? 'Management' : 'Begeleider'); }
 
   /* wijzigingen: meteen in het geheugen, na een korte pauze naar de database (zo niet bij elke toets een verzoek) */
   function schrijfDossier(d) {
+    if (meekijker(d)) return;
     var delen = S.rol === 'stagiair' ? ['s'] : S.rol === 'beheer' && d.demo ? ['b', 's'] : ['b'];
     delen.forEach(function (wie) {
       var p = 'stage/' + d.id + (wie === 'b' ? '_bg' : ''), nieuw = deel(d, wie, []);
@@ -388,10 +391,17 @@
     else if (S.view === 'leren') h += lerenHtml(d);
     else if (S.view === 'wp') h += wpHtml(d);
     else if (S.view === 'rapport') h += rapportHtml(d);
+    if (meekijker(d)) h = '<div class="alert info noprint"><span>👀 Je kijkt mee als tweede begeleider. Aftekenen en beoordelen doet ' + esc(d.bgNaam || 'de begeleider') + '.</span></div>' + h;
     view.innerHTML = h;
+    if (meekijker(d)) alleenBekijken(view);
     vier(d);
   }
 
+  var BEKIJK = { nav: 1, week: 1, open: 1, export: 1, print: 1, sluit: 1, alle8: 1, 'fc-draai': 1 };
+  function alleenBekijken(root) {
+    root.querySelectorAll('input, textarea, select').forEach(function (x) { if (!x.getAttribute('data-act-datum')) x.disabled = true; });
+    root.querySelectorAll('button[data-act]').forEach(function (b) { if (!BEKIJK[b.getAttribute('data-act')]) b.disabled = true; });
+  }
   function renderTop(d) {
     var wh = $('#where');
     if (wh) wh.textContent = S.rol === 'stagiair' ? (d ? d.naam : 'Stagiair') : S.rol === 'beheer' ? 'Stage · Management' : S.rol === 'begeleider' ? 'Stage · Begeleider' : 'Stage';
@@ -399,7 +409,7 @@
     if (!S.rol) { tabs.innerHTML = ''; return; }
     var t;
     if (isBg()) {
-      var todo = 0; mijnDossiers().forEach(function (x) { todo += bgTeDoen(x).length; });
+      var todo = 0; mijnDossiers().forEach(function (x) { if (!meekijker(x)) todo += bgTeDoen(x).length; });
       t = [['overzicht', S.rol === 'beheer' ? 'Alle stagiairs' : 'Mijn overzicht', todo]];
       if (S.rol === 'beheer' && (S.view === 'overzicht' || S.view === 'inhoud' || !d)) t.push(['inhoud', 'Inhoud programma']);
       if (d && S.view !== 'overzicht' && S.view !== 'inhoud') t = t.concat([['spel', 'Voortgang'], ['week', 'Deze week'], ['dienst', 'Diensten'], ['kaart', 'Alle weken'], ['lijst', 'Aftekenlijst'], ['wp', 'Werkprocessen'], ['gesprek', 'Gesprekken'], ['dossier', 'Dossier']]);
@@ -413,11 +423,11 @@
   /* ---------- begeleider: mijn overzicht ---------- */
   function afgerond(d) { return afgetekend(d, 20); }
   function dossierKaart(d) {
-    var sc = score(d), cur = huidigeWeek(d), todo = bgTeDoen(d).length, af = 0, late = achterstand(d), pz = inPauze(d);
+    var sc = score(d), cur = huidigeWeek(d), todo = meekijker(d) ? 0 : bgTeDoen(d).length, af = 0, late = achterstand(d), pz = inPauze(d);
     for (var n = 1; n <= 20; n++) if (afgetekend(d, n)) af++;
     var c = sc.cijfers, l = c.length ? c[c.length - 1] : null, vg = c.length > 1 ? c[c.length - 2] : null;
     var trend = l && vg ? (l.c > vg.c ? ' <span class="up">▲</span>' : l.c < vg.c ? ' <span class="down">▼</span>' : '') : '';
-    var chip = afgerond(d) ? '<span class="chip good">Afgerond</span>' : pz ? '<span class="chip">Pauzeweek</span>' : late ? '<span class="chip bad">' + late + (late === 1 ? ' week' : ' weken') + ' achter</span>' : todo ? '<span class="chip warn">' + todo + ' te doen</span>' : '<span class="chip good">Bij</span>';
+    var chip = (meekijker(d) ? '<span class="chip">Je kijkt mee</span> ' : '') + (afgerond(d) ? '<span class="chip good">Afgerond</span>' : pz ? '<span class="chip">Pauzeweek</span>' : late ? '<span class="chip bad">' + late + (late === 1 ? ' week' : ' weken') + ' achter</span>' : todo ? '<span class="chip warn">' + todo + ' te doen</span>' : '<span class="chip good">Bij</span>');
     return '<button class="card dk" data-act="open" data-v="' + d.id + '">'
       + '<div class="spread"><span><b class="dk-naam">' + esc(d.naam) + '</b>' + (S.rol === 'beheer' ? '<span class="muted small"> · begeleider ' + esc(d.bgNaam || '–') + '</span>' : '') + '<span class="muted small"> · ' + (cur ? 'week ' + cur + ' van 20' : 'start ' + kort(d.start)) + '</span></span>' + chip + '</div>'
       + '<div class="pbar good" title="' + af + ' van 20 weken afgetekend"><i style="width:' + af / 20 * 100 + '%"></i></div>'
@@ -428,7 +438,7 @@
     var lijst = mijnDossiers(), act = [], klaar = [], beheer = S.rol === 'beheer';
     lijst.forEach(function (x) { (afgerond(x) ? klaar : act).push(x); });
     act.sort(function (a, b) { return bgTeDoen(b).length - bgTeDoen(a).length; });
-    var todo = act.reduce(function (s, x) { return s + bgTeDoen(x).length; }, 0);
+    var todo = act.reduce(function (s, x) { return s + (meekijker(x) ? 0 : bgTeDoen(x).length); }, 0);
     if (!lijst.length) return beheerLeegHtml();
     var h = '<section class="spread"><div><h1>' + (beheer ? 'Alle stagiairs' : 'Mijn overzicht') + '</h1><p class="muted small">' + act.length + (act.length === 1 ? ' stagiair' : ' stagiairs') + ' bezig · ' + (todo ? todo + ' dingen te doen' : 'alles bij') + '</p></div>' + (beheer ? '<button class="btn primary" data-act="nieuw">+ Nieuwe stagiair</button>' : '') + '</section>';
     h += act.length ? '<div class="stack">' + act.map(dossierKaart).join('') + '</div>' : '<section class="card"><p class="muted">Geen lopende stages.</p></section>';
@@ -478,7 +488,7 @@
 
     if (isBg()) {
       var todo = bgTeDoen(d);
-      h += '<section class="card stack"><div class="spread"><h2>Te doen voor jou</h2><span class="chip ' + (todo.length ? 'warn' : 'good') + '">' + (todo.length ? todo.length + ' open' : 'Alles bij') + '</span></div>'
+      h += '<section class="card stack"><div class="spread"><h2>' + (meekijker(d) ? 'Te doen voor de begeleider' : 'Te doen voor jou') + '</h2><span class="chip ' + (todo.length ? 'warn' : 'good') + '">' + (todo.length ? todo.length + ' open' : 'Alles bij') + '</span></div>'
         + (todo.length ? todo.map(function (x) { return '<div class="alert ' + x.cls + '"><span>' + esc(x.t) + '</span><button class="btn sm" data-act="week" data-v="' + x.n + '">Open</button></div>'; }).join('') : '<p class="muted">Niets open. Alles is gecontroleerd.</p>')
         + '</section>';
     }
@@ -785,7 +795,7 @@
   }
 
   function gesprekHtml(d) {
-    var h = '<section class="card stack"><h2>Gesprekken</h2><p class="muted small">Acht vaste gesprekken met de praktijkopleider (' + esc(d.bg1 || 'Djeny') + ' en/of ' + esc(d.bg2 || 'Saskia') + '), naast de stagebezoeken van school.</p><table><tr><th>Week</th><th>Gesprek</th><th>Duur</th><th>Status</th></tr>'
+    var h = '<section class="card stack"><h2>Gesprekken</h2><p class="muted small">Acht vaste gesprekken met de praktijkopleider (' + esc(d.bg1 || d.bgNaam || 'de begeleider') + (d.bg2 ? ' en/of ' + esc(d.bg2) : '') + '), naast de stagebezoeken van school.</p><table><tr><th>Week</th><th>Gesprek</th><th>Duur</th><th>Status</th></tr>'
       + G.GESPREKKEN.map(function (g) { var x = d.g && d.g[g.wk]; return '<tr><td>' + g.wk + '</td><td><button class="btn ghost sm" data-act="week" data-v="' + g.wk + '">' + esc(g.t) + '</button></td><td>' + g.min + ' min</td><td>' + (x && x.held ? '<span class="chip good">✓ ' + kort(x.datum || '') + '</span>' : '<span class="chip">open</span>') + '</td></tr>'; }).join('')
       + '</table></section>';
     h += '<section class="card stack"><h2>Leerdoelen</h2>' + area('leerdoelen', d.leerdoelen, 'Leerdoelen van school en hotel (vastgelegd in het eindgesprek van week 4)', isBg()) + '</section>';
@@ -959,7 +969,7 @@
       + '<div class="field"><label for="n-b">Begeleider</label><select class="input" id="n-b"><option value="">Kies een medewerker</option>' + begeleiderOpties(null) + '</select></div>'
       + '<div class="field"><label for="n-start">Startdatum (dag 1)</label><input class="input" id="n-start" type="date"></div>'
       + '<div class="field"><label for="n-school">School en opleiding</label><input class="input" id="n-school" maxlength="80"></div>'
-      + '<div class="field"><label for="n-bg2">Tweede begeleider (naam, mag leeg)</label><input class="input" id="n-bg2" maxlength="60"></div>'
+      + '<div class="field"><label for="n-bg2">Tweede begeleider (kijkt mee, mag leeg)</label><select class="input" id="n-bg2"><option value="">Geen</option>' + begeleiderOpties(null) + '</select></div>'
       + '<div class="row"><button class="btn primary" data-act="maak">Dossier aanmaken</button><button class="btn" data-act="sluit" data-close>Annuleren</button></div>';
   }
 
@@ -972,6 +982,7 @@
       + '<div class="field"><label for="d-school">School en opleiding</label><input class="input" id="d-school" data-f="school" value="' + esc(d.school || '') + '"' + (isBg() ? '' : ' disabled') + '></div>'
       + '<div class="field"><label for="d-bg1">Praktijkopleider</label><input class="input" id="d-bg1" data-f="bg1" value="' + esc(d.bg1 || '') + '"' + (isBg() ? '' : ' disabled') + '></div>'
       + '<div class="field"><label for="d-bg">Begeleider (logt in met eigen code)</label>' + (S.rol === 'beheer' && !d.demo ? '<select class="input" id="d-bg" data-act-bg="1"><option value="">Kies een medewerker</option>' + begeleiderOpties(d.bgId) + (d.bgId && !(mensen || []).some(function (m) { return m.id === d.bgId; }) ? '<option value="' + esc(d.bgId) + '" selected>' + esc(d.bgNaam || 'onbekend') + '</option>' : '') + '</select>' : '<input class="input" id="d-bg" value="' + esc(d.bgNaam || '') + '" disabled>') + '</div>'
+      + '<div class="field"><label for="d-bg2">Tweede begeleider (kijkt mee)</label>' + (S.rol === 'beheer' && !d.demo ? '<select class="input" id="d-bg2" data-act-bg2="1"><option value="">Geen</option>' + begeleiderOpties(d.bg2Id) + (d.bg2Id && !(mensen || []).some(function (m) { return m.id === d.bg2Id; }) ? '<option value="' + esc(d.bg2Id) + '" selected>' + esc(d.bg2 || 'onbekend') + '</option>' : '') + '</select>' : '<input class="input" id="d-bg2" value="' + esc(d.bg2Id ? d.bg2 || '' : '–') + '" disabled>') + '</div>'
       + '</div>'
       + '<table><tr><th>Uren goedgekeurd</th><th>Nog te keuren</th><th>Doel</th></tr><tr><td class="num">' + sc.uren + '</td><td class="num">' + sc.urenWacht + '</td><td class="num">' + G.UREN_TOTAAL + '</td></tr></table>'
       + '<div class="pbar good"><i style="width:' + Math.min(100, sc.uren / G.UREN_TOTAAL * 100) + '%"></i></div>'
@@ -999,7 +1010,7 @@
   }
 
   function maakDossier(o) {
-    var id = o.id, b = { sId: id, bgId: o.bgId || null, bgNaam: o.bgNaam || '', naam: o.naam, start: o.start || '', school: o.school || '', bg1: o.bgNaam || '', bg2: o.bg2 || '', pauzes: [], leerdoelen: '' };
+    var id = o.id, b = { sId: id, bgId: o.bgId || null, bgNaam: o.bgNaam || '', naam: o.naam, start: o.start || '', school: o.school || '', bg1: o.bgNaam || '', bg2: o.bg2 || '', bg2Id: o.bg2Id || null, pauzes: [], leerdoelen: '' };
     if (o.demo) b.demo = true;
     docs['stage/' + id + '_bg'] = b; wacht['stage/' + id + '_bg'] = b; plan();
     bouw(); S.actief = id; ss('actief', id);
@@ -1065,7 +1076,8 @@
       var sid = $('#n-s').value, bid = $('#n-b').value, sm = (mensen || []).filter(function (m) { return m.id === sid; })[0], bm = (mensen || []).filter(function (m) { return m.id === bid; })[0];
       if (!sm) { toast('Kies de stagiair.'); return; }
       if (!bm) { toast('Kies wie de stagiair begeleidt.'); return; }
-      maakDossier({ id: sid, naam: sm.naam, bgId: bid, bgNaam: bm.naam, start: $('#n-start').value, school: $('#n-school').value.trim(), bg2: $('#n-bg2').value.trim() });
+      var b2 = (mensen || []).filter(function (m) { return m.id === $('#n-bg2').value && m.id !== bid; })[0];
+      maakDossier({ id: sid, naam: sm.naam, bgId: bid, bgNaam: bm.naam, bg2Id: b2 ? b2.id : null, bg2: b2 ? b2.naam : '', start: $('#n-start').value, school: $('#n-school').value.trim() });
       closeModal(); S.view = 'dossier'; render(); toast('Dossier aangemaakt. ' + sm.naam + ' logt in met haar eigen code; ' + bm.naam + ' ziet het dossier bij Stagebegeleiding.'); return;
     }
     if (act === 'nieuw') { modal('<p class="muted">Medewerkers laden…</p>'); laadMensen().then(function () { modal(nieuwDossierHtml()); }, function () { closeModal(); toast('Medewerkers laden lukt niet.'); }); return; }
@@ -1084,6 +1096,7 @@
       return;
     }
     if (!d) return;
+    if (meekijker(d) && !BEKIJK[act]) { toast('Je kijkt mee. Aftekenen doet ' + (d.bgNaam || 'de begeleider') + '.'); return; }
 
     var ALLEEN_S = { zelf: 1, quiz: 1, 'quiz-antw': 1, 'quiz-volgende': 1, fc: 1, ups: 1, mood: 1, 'dienst-klaar': 1, 'wp-bewijs': 1, 'wp-weg': 1 };
     var ALLEEN_B = { 'wp-niveau': 1, pauze: 1, 'pauze-weg': 1, alle8: 1 };
@@ -1160,7 +1173,7 @@
 
   /* invulvelden: opslaan zonder alles opnieuw te tekenen (dan blijft de cursor staan) */
   function veld(e) {
-    var el = e.target, path = el.getAttribute && el.getAttribute('data-f'), d = D(); if (!path || !d || !S.rol || el.disabled) return;
+    var el = e.target, path = el.getAttribute && el.getAttribute('data-f'), d = D(); if (!path || !d || !S.rol || el.disabled || meekijker(d)) return;
     var val = el.type === 'checkbox' ? el.checked : el.value;
     setPath(d, path, val); save();
     var ib = document.getElementById('inlever-blok'); if (ib && !isBg()) ib.innerHTML = inleverKnop(d, +ib.getAttribute('data-w'));
@@ -1173,6 +1186,13 @@
       var dd = D(), nb = (mensen || []).filter(function (m) { return m.id === e.target.value; })[0];
       if (!dd || !nb) { toast('Kies een begeleider.'); return; }
       dd.bgId = nb.id; dd.bgNaam = nb.naam; if (!dd.bg1 || dd.bg1 === dd.bgNaam) dd.bg1 = nb.naam; save(); toast(nb.naam + ' is nu de begeleider van ' + dd.naam + '.'); keep(); return;
+    }
+    if (e.target.getAttribute && e.target.getAttribute('data-act-bg2') && S.rol === 'beheer') {
+      var d2 = D(), n2 = (mensen || []).filter(function (m) { return m.id === e.target.value; })[0];
+      if (!d2) return;
+      if (n2 && n2.id === d2.bgId) { toast(n2.naam + ' is al de begeleider.'); keep(); return; }
+      d2.bg2Id = n2 ? n2.id : null; d2.bg2 = n2 ? n2.naam : ''; save();
+      toast(n2 ? n2.naam + ' kijkt nu mee bij ' + d2.naam + '.' : 'Geen tweede begeleider meer.'); keep(); return;
     }
     veld(e);
   });

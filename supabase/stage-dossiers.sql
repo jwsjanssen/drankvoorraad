@@ -11,6 +11,7 @@
 --   de stagiair (eigen persoonlijke code): leest beide delen van het eigen dossier, schrijft alleen 'stage/<id>'
 --   de begeleider (een medewerker met zijn eigen code, op welke afdeling ook): leest beide delen van de dossiers
 --     waar hij begeleider is, schrijft alleen het begeleidersdeel en kan de toewijzing niet veranderen
+--   de tweede begeleider (bg2Id, ook een medewerker met eigen code): leest beide delen, schrijft niets
 -- Deze documenten gaan niet via voorraad_lezen/schrijven maar via de functies hieronder (voorraad_stage_*).
 
 alter table public.voorraad_docs drop constraint if exists voorraad_docs_path_check;
@@ -42,6 +43,10 @@ begin
   if exists (select 1 from public.voorraad_docs d where d.path = 'stage/' || v_sid || '_bg' and d.data ->> 'bgId' = p_mw::text) then
     return not p_schrijf or v_bg;
   end if;
+  -- de tweede begeleider kijkt alleen mee
+  if exists (select 1 from public.voorraad_docs d where d.path = 'stage/' || v_sid || '_bg' and d.data ->> 'bg2Id' = p_mw::text) then
+    return not p_schrijf;
+  end if;
   return false;
 end $$;
 
@@ -66,10 +71,11 @@ begin
     raise exception 'niet toegestaan' using errcode = '42501';
   end if;
   if p_data is null or jsonb_typeof(p_data) <> 'object' then raise exception 'ongeldig' using errcode = '22023'; end if;
-  -- een begeleider kan de toewijzing (stagiair en begeleider) niet veranderen
+  -- een begeleider kan de toewijzing (stagiair, begeleider, tweede begeleider) niet veranderen
   if not (v ->> 'beheer')::boolean and p_path like 'stage/%\_bg' then
     select d.data into v_old from public.voorraad_docs d where d.path = p_path;
-    if v_old is null or p_data ->> 'bgId' is distinct from v_old ->> 'bgId' or p_data ->> 'sId' is distinct from v_old ->> 'sId' then
+    if v_old is null or p_data ->> 'bgId' is distinct from v_old ->> 'bgId' or p_data ->> 'sId' is distinct from v_old ->> 'sId'
+       or p_data ->> 'bg2Id' is distinct from v_old ->> 'bg2Id' then
       raise exception 'niet toegestaan' using errcode = '42501';
     end if;
   end if;
