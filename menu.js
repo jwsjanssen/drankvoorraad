@@ -1,5 +1,5 @@
 /* Menu bovenaan elke pagina: één knop linksboven met alle onderdelen.
-   Opbouw: per locatie de plekken met wat er per plek is (temperaturen, checklijsten, HACCP, parkeren).
+   Opbouw: één locatie tegelijk: de afdelingen (uitklappen) en wat voor de hele locatie geldt (logboek, voorraad).
    De plekken komen uit plekken.js; de opmaak staat in menu.css. */
 (function(){
 'use strict';
@@ -22,32 +22,54 @@ btn.innerHTML='<span class="menu-ico" aria-hidden="true"><i></i><i></i><i></i></
 brand.insertBefore(btn,brand.firstChild);
 top.classList.add('has-menu');
 
-function chip(label,href,cur){return '<a class="menu-chip" href="'+href+'"'+(cur?' aria-current="page"':'')+'>'+label+'</a>'}
 function link(href,title,sub,cur){return '<a class="menu-link" href="'+href+'"'+(cur?' aria-current="page"':'')+'><span><b>'+title+'</b><small>'+sub+'</small></span>'+(cur?'<span class="menu-here">Je bent hier</span>':'<span class="menu-go" aria-hidden="true">›</span>')+'</a>'}
 var h='<div class="wrap"><nav class="menu-card" aria-label="Alle onderdelen">'
   +link(base||'./','Start',SES?esc(SES.label):'Overzicht',mod==='start')
   ;
 /* voorraad (tellen, overzicht en inkoop) staat bij Bar en Keuken van elke locatie, alleen voor managers (Jan Willem, 9 december 2026) */
 var qloc=(/[?&]loc=([a-z]+)/.exec(location.search)||[])[1]||'';
-var loc='';
-PLEKKEN.forEach(function(p){
-  if(!sees(p.key))return;
-  if(p.loc!==loc){loc=p.loc;h+='<div class="menu-group">'+esc(loc)+'</div>'}
-  var cur=p.key===here;
-  h+='<div class="menu-plek'+(cur?' cur':'')+'"><b>'+esc(p.area)+'</b><span class="menu-chips">'
-    +(p.park?chip('Parkeren',base+'parkeren/?p='+p.key,cur&&mod==='park'):'')
-    +(p.checks===false?'':chip('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check'))
-    +(p.log||p.logVan?chip('Logboek',base+'logboek/?p='+p.key,cur&&mod==='log'):'')
-    +(p.kamers?chip('Kamercontrole',base+'kamercontrole/?p='+p.key,cur&&mod==='kamer')+chip('Kamerborg',base+'kamerborg/?p='+p.key,cur&&mod==='borg'):'')
-    +(p.voorraad&&SES&&SES.mgmt?chip('Voorraad tellen',base+'voorraad/?p='+p.key,cur&&mod==='voorraad'):'')
-    +(p.voorraad&&SES&&SES.inkoop?chip('Voorraadoverzicht',base+'overzicht/?loc='+p.loc.toLowerCase(),mod==='overzicht'&&qloc===p.loc.toLowerCase())
-      +chip('Inkoop',base+'inkoop/?loc='+p.loc.toLowerCase(),mod==='inkoop'&&qloc===p.loc.toLowerCase()):'')
-    +(p.verkoop?chip('Verkoop',base+'verkoop/?p='+p.key,cur&&mod==='verkoop'):'')
-    +(p.temp?chip('Temperaturen',base+p.key+'/',cur&&mod==='temp'):'')
-    +(p.haccp?chip('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'):'')
-    +(p.derving?chip('Derving',base+'derving/?p='+p.key,cur&&mod==='derving'):'')
-    +(p.stage?chip('Mijn stage',base+'stage/',mod==='stage'):'')
-    +'</span></div>';
+/* per locatie: eerst de afdelingen (tik = uitklappen, één tegelijk), dan wat voor de hele locatie geldt (logboek, voorraad).
+   Eén locatie tegelijk in beeld; wie bij beide kan, wisselt bovenaan (Jan Willem, 9 december 2026). */
+var LOCS=[];PLEKKEN.forEach(function(p){if(sees(p.key)&&LOCS.indexOf(p.loc)<0)LOCS.push(p.loc)});
+var herePlek=PLEKKEN.filter(function(p){return p.key===here})[0];
+function hasLoc(l){return LOCS.some(function(x){return x.toLowerCase()===l})}
+var curLoc=(herePlek&&herePlek.loc.toLowerCase())||qloc||'';
+if(!hasLoc(curLoc))try{curLoc=localStorage.getItem('dv.menuloc')||''}catch(e){curLoc=''}
+if(!hasLoc(curLoc))curLoc=(SES&&SES.loc)||'';
+if(!hasLoc(curLoc))curLoc=LOCS.length?LOCS[0].toLowerCase():'';
+function item(label,href,cur){return '<a class="menu-sub" href="'+href+'"'+(cur?' aria-current="page"':'')+'>'+label+'</a>'}
+function isCur(list){return list.some(function(x){return x.indexOf('aria-current')>0})}
+function group(title,list,open){return '<details class="menu-afd" name="menu-afd"'+(open?' open':'')+'><summary><b>'+title+'</b></summary><div class="menu-subs">'+list.join('')+'</div></details>'}
+if(LOCS.length)h+='<div class="menu-group">'+(LOCS.length>1?'Locatie':esc(LOCS[0]))+'</div>';
+if(LOCS.length>1)h+='<div class="menu-locs" role="group" aria-label="Locatie">'+LOCS.map(function(l){return '<button type="button" data-menuloc="'+l.toLowerCase()+'" aria-pressed="'+(l.toLowerCase()===curLoc)+'">'+esc(l)+'</button>'}).join('')+'</div>';
+LOCS.forEach(function(L){
+  var lk=L.toLowerCase(),ps=PLEKKEN.filter(function(p){return p.loc===L&&sees(p.key)});
+  var s='<div class="menu-loc" data-loc="'+lk+'"'+(lk===curLoc?'':' hidden')+'>',afd='',heel='';
+  ps.forEach(function(p){
+    var cur=p.key===here,it=[];
+    if(p.checks!==false)it.push(item('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check'));
+    if(p.temp)it.push(item('Temperaturen',base+p.key+'/',cur&&mod==='temp'));
+    if(p.haccp)it.push(item('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'));
+    if(p.derving)it.push(item('Derving',base+'derving/?p='+p.key,cur&&mod==='derving'));
+    if(p.verkoop)it.push(item('Verkoop',base+'verkoop/?p='+p.key,cur&&mod==='verkoop'));
+    if(p.park)it.push(item('Parkeren',base+'parkeren/?p='+p.key,cur&&mod==='park'));
+    if(p.kamers)it.push(item('Kamercontrole',base+'kamercontrole/?p='+p.key,cur&&mod==='kamer'),item('Kamerborg',base+'kamerborg/?p='+p.key,cur&&mod==='borg'));
+    if(p.stage)it.push(item('Mijn stage',base+'stage/',mod==='stage'&&own&&own.key===p.key));
+    if(!it.length)return;
+    afd+=group(esc(p.area),it,isCur(it)||(own&&own.key===p.key)||(cur&&mod!=='log'));
+  });
+  if(afd)s+='<div class="menu-sublabel">Afdelingen</div>'+afd;
+  /* het logboek is één logboek per locatie: medewerkers openen het via hun eigen afdeling, management via de afdeling die het bijhoudt */
+  var lp=(own&&own.loc===L&&(own.log||own.logVan))?own:(ps.filter(function(p){return p.log})[0]||ps.filter(function(p){return p.logVan})[0]);
+  if(lp)heel+=link(base+'logboek/?p='+lp.key,'Logboek','Meldingen en overdracht van alle afdelingen',mod==='log'&&!!herePlek&&herePlek.loc===L);
+  var vp=ps.filter(function(p){return p.voorraad});
+  if(SES&&SES.mgmt&&vp.length){
+    var vi=vp.map(function(p){return item('Tellen · '+esc(p.area),base+'voorraad/?p='+p.key,mod==='voorraad'&&here===p.key)});
+    if(SES.inkoop)vi.push(item('Voorraadoverzicht',base+'overzicht/?loc='+lk,mod==='overzicht'&&curLoc===lk),item('Inkoop uit facturen',base+'inkoop/?loc='+lk,mod==='inkoop'&&curLoc===lk));
+    heel+=group('Voorraad',vi,isCur(vi));
+  }
+  if(heel)s+='<div class="menu-sublabel">Hele locatie</div>'+heel;
+  h+=s+'</div>';
 });
 /* stagebegeleiding: elke medewerker van FLOATS kan begeleider zijn; de stage zelf laat alleen de eigen dossiers zien */
 if(SES&&(SES.admin||SES.loc==='floats')&&!(own&&own.stage))h+='<div class="menu-group">Stage</div>'+link(base+'stage/','Stagebegeleiding',SES.mgmt?'Dossiers, begeleiders en de inhoud van het programma':'De stagiairs die jij begeleidt',mod==='stage');
@@ -76,6 +98,12 @@ function close(focusBtn){if(!isOpen())return;panel.hidden=true;btn.setAttribute(
 btn.addEventListener('click',function(ev){ev.stopPropagation();if(isOpen())close();else open()});
 panel.addEventListener('click',function(ev){
   if(ev.target.closest('#menu-out')){if(SES&&SES.logout)SES.logout();return}
+  /* wisselen van locatie in het menu (onthouden op dit apparaat) */
+  var lb=ev.target.closest('[data-menuloc]');
+  if(lb){ev.stopPropagation();var l=lb.getAttribute('data-menuloc');
+    Array.prototype.forEach.call(panel.querySelectorAll('[data-menuloc]'),function(b){b.setAttribute('aria-pressed',String(b===lb))});
+    Array.prototype.forEach.call(panel.querySelectorAll('.menu-loc'),function(d){d.hidden=d.getAttribute('data-loc')!==l});
+    try{localStorage.setItem('dv.menuloc',l)}catch(e){}return}
   var a=ev.target.closest('a');
   /* buiten de kaart getikt, of op de pagina waar je al bent: alleen sluiten */
   if(!a){if(!ev.target.closest('.menu-card'))close();return}
@@ -83,6 +111,8 @@ panel.addEventListener('click',function(ev){
   if(a.getAttribute('aria-current')==='page'){ev.preventDefault();close(true)}
 });
 document.addEventListener('click',function(ev){if(isOpen()&&!ev.target.closest('.top'))close()});
+/* één afdeling tegelijk open (ook in browsers die details name= nog niet kennen) */
+panel.addEventListener('toggle',function(ev){var d=ev.target;if(!d.open||!d.classList||!d.classList.contains('menu-afd'))return;Array.prototype.forEach.call(panel.querySelectorAll('details.menu-afd[open]'),function(x){if(x!==d)x.open=false})},true);
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&isOpen()){ev.stopPropagation();close(true)}},true);
 })();
 
