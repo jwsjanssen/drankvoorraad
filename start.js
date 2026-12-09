@@ -14,6 +14,8 @@ if(SES.loc)document.body.setAttribute('data-loc',SES.loc);
 
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
 var COLS=['check','checklog','park','parklog','temp','templog','logboek','kamer'],D={},got={},ready=false;
+/* management ziet ook wanneer er voor het laatst voorraad is geteld */
+if(SES.mgmt)COLS.push('counts');
 COLS.forEach(function(c){D[c]={}});
 /* welke afdeling staat open: een afdeling altijd zichzelf, management kiest er één of ziet ze allemaal */
 var VIEWKEY=SES.mgmt?((/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||''):SES.plek;
@@ -230,31 +232,84 @@ function renderPlek(p){
     +(p.voorraad&&SES.inkoop?tile('overzicht/?loc='+p.loc.toLowerCase(),'Voorraadoverzicht','In huis, ingekocht, verkocht en afwijkingen van '+p.loc)+tile('inkoop/?loc='+p.loc.toLowerCase(),'Inkoop','Facturen beoordelen en alle ingekochte producten van '+p.loc):'')+'</div></section>';
   return h;
 }
-function chip(href,label,cls,txt){return '<a class="menu-chip ovchip'+(cls?' '+cls:'')+'" href="'+href+'">'+esc(label)+(txt?' <b>'+esc(txt)+'</b>':'')+'</a>'}
-function renderAll(){
-  var h='<section class="stack"><div><h2>'+(SES.admin?'Management':esc(SES.label))+'</h2><span class="muted">'+(SES.admin?'Alle locaties en afdelingen':'Jouw afdelingen')+' · '+esc(dayLabel(today()))+'</span></div>'
-    +'<div class="tiles">'+(SES.admin?tile('admin/','Medewerkers en codes','Wie mag waar inloggen, met een eigen code'):'')+'</div></section>';
-  var loc='';
+/* ---------- overzicht management (Jan Willem, 9 december 2026) ----------
+   Bovenaan alleen wat nu aandacht nodig heeft (te laat, dringend, actie nodig); daaronder per locatie één regel
+   per afdeling met de voortgang van vandaag. Afdelingen die bij zijn staan samen op één regel; het logboek en de
+   voorraad staan één keer per locatie. Knoppen zonder status (HACCP, derving, voorraad tellen) staan in het menu. */
+function locKey(p){return p.loc.toLowerCase()}
+function attention(){
+  var A=[],now=new Date(),seenLog={};
   PLEKKEN.forEach(function(p){
     if(!SES.sees(p.key))return;
-    if(p.loc!==loc){if(loc)h+='</div></section>';loc=p.loc;h+='<section class="stack"><h3>'+esc(loc)+'</h3><div class="card plekcard">'}
-    var s=ready?summary(p):null,c='';
-    if(p.park){var k=s&&s.park,ko=k?k.bad+k.act+k.out+(k.key?1:0):0,kb=k?k.bad+(k.key==='gemist'?1:0):0;c+=chip('parkeren/?p='+p.key,'Parkeren',!s?'':kb?'bad':ko?'warn':'good',!s?'':ko?ko+' open':'✓')}
-    var late=s?s.check.filter(function(x){return x.st==='laat'}).length:0,todo=s?s.check.filter(function(x){return x.l.freq==='dag'&&(x.st==='bezig'||x.st==='open')}).length:0;
-    var rm=s&&s.rem&&!s.rem.done?1:0;
-    if(p.checks!==false)c+=chip('checklijst/?p='+p.key,'Checklijsten',!s||(!s.check.length&&!s.rem)?'':late?'bad':todo+rm?'warn':'good',!s||(!s.check.length&&!s.rem)?'':late?late+' te laat':todo+rm?(todo+rm)+' open':'✓');
-    if((p.log||p.logVan)&&window.DV_LOGBOEK){var g=s?window.DV_LOGBOEK.state(D.logboek,p.logVan||p.key,new Date()):null;c+=chip('logboek/?p='+p.key,'Logboek',!g?'':g.urgent?'bad':g.open?'warn':'good',!g?'':g.open?g.open+' open':g.fresh?g.fresh+' nieuw':'✓')}
-    if(p.kamers&&window.DV_KAMERS){var r=s&&s.kamers;
-      c+=chip('kamercontrole/?p='+p.key,'Kamercontrole',!r?'':r.today>=r.doel?'good':'warn',!r?'':r.today+'/'+r.doel);
-      c+=chip('kamerborg/?p='+p.key,'Kamerborg',!r?'':r.late?'bad':r.dep?'warn':'good',!r?'':r.late?r.late+' te laat':r.borg?eurFmt(r.sum):'✓')}
-    if(p.temp){var t=s&&s.temp;c+=chip(p.key+'/','Temperaturen',!t||!t.set?'':t.bad?'bad':t.done<t.total?'warn':'good',!t||!t.set?'':t.bad?t.bad+' te warm':t.done<t.total?t.done+'/'+t.total:'✓')}
-    if(p.haccp)c+=chip('haccp/?p='+p.key,'HACCP','','');
-    if(p.derving)c+=chip('derving/?p='+p.key,'Derving','','');
-    if(p.voorraad){c+=chip('voorraad/?p='+p.key,'Voorraad tellen','','');if(SES.inkoop)c+=chip('overzicht/?loc='+p.loc.toLowerCase(),'Voorraadoverzicht','','')+chip('inkoop/?loc='+p.loc.toLowerCase(),'Inkoop','','')}
-    h+='<div class="menu-plek"><a class="ovname" href="?p='+p.key+'"><b>'+esc(p.area)+'</b>'+(s?(s.open?'<span class="pill '+(s.bad?'bad':'warn')+'">'+s.open+' open</span>':'<span class="pill good">Bij</span>'):'')+'</a><span class="menu-chips">'+c+'</span></div>';
+    var s=summary(p),who=p.loc+' · '+p.area;
+    s.check.forEach(function(c){if(c.st==='laat')A.push(['bad',who,'Checklijst '+c.l.name+' te laat','checklijst/?p='+p.key])});
+    if(s.temp&&s.temp.bad)A.push(['bad',who,n(s.temp.bad,'koeling','koelingen')+' te warm',p.key+'/']);
+    if(s.park){var k=s.park,now2=k.act+k.out+(k.key==='nu'?1:0);
+      if(k.bad)A.push(['bad',who,'Parkeren: '+n(k.bad,'punt','punten')+' met actie nodig','parkeren/?p='+p.key+'#controle']);
+      if(k.key==='gemist')A.push(['bad',who,'Sleutelcontrole garage niet gedaan','parkeren/?p='+p.key+'#controle']);
+      if(now2)A.push(['warn',who,'Parkeren: '+n(now2,'punt','punten')+' voor vandaag','parkeren/?p='+p.key+'#controle'])}
+    if(s.kamers){var r=s.kamers;
+      if(r.late)A.push(['bad',who,'Kamerborg: '+r.late+' te laat terugbetaald','kamerborg/?p='+p.key]);
+      if(r.dep)A.push(['warn',who,'Kamerborg: '+r.dep+' vandaag terugbetalen','kamerborg/?p='+p.key]);
+      if(r.low)A.push(['warn',who,'Kamercontrole: '+n(r.low,'kamer','kamers')+' met aandachtspunten','kamercontrole/?p='+p.key])}
+    var lk=p.logVan||(p.log?p.key:'');
+    if(lk&&!seenLog[lk]&&window.DV_LOGBOEK){seenLog[lk]=1;var g=window.DV_LOGBOEK.state(D.logboek,lk,now);
+      if(g.urgent)A.push(['bad',p.loc,'Logboek: '+g.urgent+' dringend','logboek/?p='+p.key])}
   });
-  if(loc)h+='</div></section>';
-  return h;
+  return A.filter(function(x){return x[0]==='bad'}).concat(A.filter(function(x){return x[0]==='warn'}));
+}
+/* voortgang van vandaag: afgevinkte taken van de daglijsten plus de gemeten koelingen */
+function progress(s){
+  var d=0,t=0;
+  s.check.forEach(function(c){if(c.l.freq==='dag'){d+=c.p.done;t+=c.p.total}});
+  if(s.temp&&s.temp.set){d+=s.temp.done;t+=s.temp.total}
+  return t?Math.round(d/t*100):null;
+}
+function rowStatus(s){
+  if(s.bad)return pill('bad','Actie nodig');
+  var parts=[],todo=s.check.filter(function(c){return c.l.freq==='dag'&&(c.st==='bezig'||c.st==='open')}).length+(s.rem&&!s.rem.done?1:0);
+  if(todo)parts.push(n(todo,'lijst','lijsten')+' open');
+  if(s.temp&&s.temp.set&&s.temp.done<s.temp.total)parts.push(s.temp.done+'/'+s.temp.total+' °C');
+  if(s.kamers&&s.kamers.today<s.kamers.doel)parts.push('kamers '+s.kamers.today+'/'+s.kamers.doel);
+  if(s.park){var k=s.park.act+s.park.out+(s.park.key?1:0);if(k)parts.push('parkeren '+k)}
+  return '<span class="ov-st">'+parts.map(function(x){return '<span>'+esc(x)+'</span>'}).join(' · ')+'</span>';
+}
+function weekLabel(w){return 'wk '+(+String(w).slice(6))}
+function renderAll(){
+  var h='<section class="stack"><div><h2>'+(SES.admin?'Management':esc(SES.label))+'</h2><span class="muted">'+esc(dayLabel(today()))+'</span></div>';
+  if(!ready)return h+'<div class="card"><p class="muted">Overzicht laden…</p></div></section>';
+  var A=attention();
+  h+='<div class="card ov-att"><h3>Nu aandacht nodig</h3>'
+    +(A.length?A.map(function(x){return '<a class="ov-arow" href="'+x[3]+'"><span class="ov-dot '+x[0]+'" aria-hidden="true"></span><b>'+esc(x[1])+'</b><span class="ov-what">'+esc(x[2])+'</span><span class="menu-go" aria-hidden="true">›</span></a>'}).join('')
+      :'<p class="ov-allok"><span class="ov-dot good" aria-hidden="true"></span><span>Alles bij. Er is nu niets te laat of dringend.</span></p>')+'</div>';
+  var LOCS=[];PLEKKEN.forEach(function(p){if(SES.sees(p.key)&&LOCS.indexOf(p.loc)<0)LOCS.push(p.loc)});
+  h+='<div class="ov-locs">';
+  LOCS.forEach(function(L){
+    var ps=PLEKKEN.filter(function(p){return p.loc===L&&SES.sees(p.key)}),rows='',bij=[];
+    ps.forEach(function(p){
+      var s=summary(p);
+      if(!s.open){bij.push(p.area);return}
+      var pr=progress(s);
+      rows+='<a class="ov-row" href="?p='+p.key+'"><b>'+esc(p.area)+'</b>'
+        +(pr===null?'<span class="ov-bar ov-nobar"></span>':'<span class="ov-bar" role="img" aria-label="'+pr+'% gedaan"><i style="width:'+pr+'%"></i></span>')
+        +rowStatus(s)+'<span class="menu-go" aria-hidden="true">›</span></a>';
+    });
+    if(bij.length)rows+='<p class="ov-bij"><span class="ov-dot good" aria-hidden="true"></span><span><span>Bij:</span> '+bij.map(esc).join(', ')+'</span></p>';
+    /* logboek: één per locatie */
+    var lp=ps.filter(function(p){return p.log})[0]||ps.filter(function(p){return p.logVan})[0],extra='';
+    if(lp&&window.DV_LOGBOEK){var g=window.DV_LOGBOEK.state(D.logboek,lp.logVan||lp.key,new Date());
+      extra+='<a class="ov-row ov-small" href="logboek/?p='+lp.key+'"><b>Logboek</b><span class="ov-st">'+(g.open?'<span>'+g.open+' open</span>'+(g.urgent?' · <span>'+g.urgent+' dringend</span>':''):'<span>Niets open</span>')+(g.fresh?' · <span>'+n(g.fresh,'nieuwe notitie','nieuwe notities')+'</span>':'')+'</span><span class="menu-go" aria-hidden="true">›</span></a>'}
+    /* voorraad: wanneer er voor het laatst geteld is (alleen management) */
+    var vp=ps.filter(function(p){return p.voorraad});
+    if(SES.mgmt&&vp.length&&window.DV_KADE){
+      var K=window.DV_KADE,lk=L.toLowerCase();
+      var txt=vp.map(function(p){var dept=p.key.slice(p.key.indexOf('-')+1),dc=K.doneCounts(D.counts,lk,dept),last=dc[dc.length-1];
+        return '<span>'+esc(p.area)+' '+(last?'geteld '+weekLabel(last.week):'nog niet geteld')+'</span>'}).join(' · ');
+      extra+='<a class="ov-row ov-small" href="'+(SES.inkoop?'overzicht/?loc='+lk:'voorraad/?p='+vp[0].key)+'"><b>Voorraad</b><span class="ov-st">'+txt+'</span><span class="menu-go" aria-hidden="true">›</span></a>';
+    }
+    h+='<div class="card ov-loc"><h3>'+esc(L)+' <span class="muted">· vandaag</span></h3>'+rows+(extra?'<div class="ov-extra">'+extra+'</div>':'')+'</div>';
+  });
+  return h+'</div></section>';
 }
 function render(){
   var p=PLEKKEN.filter(function(x){return x.key===VIEWKEY})[0];
