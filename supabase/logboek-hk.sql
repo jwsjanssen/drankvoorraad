@@ -6,7 +6,7 @@
 -- zodat ze alleen worden geladen als iemand een notitie met foto bekijkt. De site verkleint ze vooraf (± 50 kB).
 alter table public.voorraad_docs drop constraint if exists voorraad_docs_path_check;
 alter table public.voorraad_docs add constraint voorraad_docs_path_check
-  check (path ~ '^(catalog|counts|temp|templog|check|checklog|haccp|haccplog|park|parklog|inkoop|inkooplog|logboek|logfoto|kamer|verkoop)/[A-Za-z0-9_.-]{1,80}$');
+  check (path ~ '^(catalog|counts|temp|templog|check|checklog|haccp|haccplog|park|parklog|inkoop|inkooplog|logboek|logfoto|kamer|verkoop|derving)/[A-Za-z0-9_.-]{1,80}$');
 
 -- welk logboek een afdeling gebruikt: housekeeping deelt het logboek van de receptie (plekken.js: logVan)
 create or replace function public.voorraad_logvan(p_plek text) returns text

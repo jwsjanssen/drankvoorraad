@@ -7,7 +7,7 @@ var top=document.querySelector('.top'),brand=document.querySelector('.top .brand
 if(!top||!brand)return;
 var PLEKKEN=window.DV_PLEKKEN||[];
 var here=document.body.getAttribute('data-page')||(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
-var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /* start | voorraad | inkoop | temp | check | haccp | park | log | kamer | borg | verkoop */
+var mod=document.body.getAttribute('data-module')||(here?'temp':'voorraad');   /* start | voorraad | inkoop | temp | check | haccp | derving | park | log | kamer | borg | verkoop */
 var base=mod==='start'?'':'../';
 /* wie is er ingelogd: een afdeling ziet alleen haar eigen plek, management alles */
 var SES=window.DV_SESSION||null,mgmt=!SES||SES.mgmt,ink=!SES||SES.inkoop;
@@ -44,6 +44,7 @@ PLEKKEN.forEach(function(p){
     +(p.verkoop?chip('Verkoop',base+'verkoop/?p='+p.key,cur&&mod==='verkoop'):'')
     +(p.temp?chip('Temperaturen',base+p.key+'/',cur&&mod==='temp'):'')
     +(p.haccp?chip('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'):'')
+    +(p.derving?chip('Derving',base+'derving/?p='+p.key,cur&&mod==='derving'):'')
     +'</span></div>';
 });
 if(SES&&SES.admin)h+='<div class="menu-group">Admin</div>'+link(base+'admin/','Medewerkers en codes','Wie mag waar inloggen, met een eigen code',mod==='admin');

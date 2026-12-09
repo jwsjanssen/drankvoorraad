@@ -225,6 +225,7 @@ function renderPlek(p){
     h+='<div class="ovgrid">'+(p.park?parkCard(s):'')+(p.checks===false?'':checkCard(s))+((p.log||p.logVan)&&window.DV_LOGBOEK?logCard(p):'')+(s.kamers?kcCard(s)+kbCard(s):'')+(p.temp?tempCard(s):'')+'</div>';
   }
   h+='<div class="tiles">'+(p.haccp?tile('haccp/?p='+p.key,'HACCP','Leveringen, kerntemperaturen, terugkoelen en frituur'):'')
+    +(p.derving?tile('derving/?p='+p.key,'Derving','Weggegooid, kapot, gestolen of verkeerd geboekt, per week'):'')
     +(p.logFilter?'':tile('voorraad/','Voorraad',SES.mgmt?'Tellen, bestellen en producten, per locatie en afdeling':'Tellen, bestellen en de producten van je afdeling'))+'</div></section>';
   return h;
 }
@@ -247,6 +248,7 @@ function renderAll(){
       c+=chip('kamerborg/?p='+p.key,'Kamerborg',!r?'':r.late?'bad':r.dep?'warn':'good',!r?'':r.late?r.late+' te laat':r.borg?eurFmt(r.sum):'✓')}
     if(p.temp){var t=s&&s.temp;c+=chip(p.key+'/','Temperaturen',!t||!t.set?'':t.bad?'bad':t.done<t.total?'warn':'good',!t||!t.set?'':t.bad?t.bad+' te warm':t.done<t.total?t.done+'/'+t.total:'✓')}
     if(p.haccp)c+=chip('haccp/?p='+p.key,'HACCP','','');
+    if(p.derving)c+=chip('derving/?p='+p.key,'Derving','','');
     h+='<div class="menu-plek"><a class="ovname" href="?p='+p.key+'"><b>'+esc(p.area)+'</b>'+(s?(s.open?'<span class="pill '+(s.bad?'bad':'warn')+'">'+s.open+' open</span>':'<span class="pill good">Bij</span>'):'')+'</a><span class="menu-chips">'+c+'</span></div>';
   });
   if(loc)h+='</div></section>';

@@ -1,6 +1,7 @@
 /* De plekken (afdeling per locatie) en wat er per plek is. Gebruikt door het menu en de checklijsten.
    Een plek toevoegen: hier een regel erbij. temp:true = er is ook een temperatuurpagina (map <key>/);
    haccp:true = er zijn HACCP-registraties (leveringen, kerntemperaturen, terugkoelen, frituur);
+   derving:true = dervingslogboek per week (derving.js);
    park:true = hier worden de parkeerplekken beheerd;
    log:true = deze plek heeft een logboek (logboek.js); logVan:'<plek>' = schrijft mee in het logboek van die plek
      (moet ook in de database staan: voorraad_logvan in supabase/technische-dienst.sql);
@@ -12,12 +13,12 @@
    verkoop:true = verkoop uit de kassa naast de voorraad (verkoop.js);
    voorraad:true = deze plek telt een eigen voorraad (voorraad/?p=<key>). */
 window.DV_PLEKKEN=[
-  {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,voorraad:true,logVan:'floats-receptie'},
+  {key:'floats-keuken',loc:'FLOATS',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-bar',loc:'FLOATS',area:'Bar',temp:true,verkoop:true,voorraad:true,logVan:'floats-receptie'},
   {key:'floats-receptie',loc:'FLOATS',area:'Receptie',park:true,log:true,kamers:true},
   {key:'floats-housekeeping',loc:'FLOATS',area:'Housekeeping',logVan:'floats-receptie'},
   {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},
-  {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,voorraad:true,logVan:'altstadt-bar'},
+  {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'altstadt-bar'},
   {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}
 ];
 /* Indeling bij het inloggen: locatie › onderdeel › afdeling. Onder elk onderdeel staat ook management:
