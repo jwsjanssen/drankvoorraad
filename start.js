@@ -226,13 +226,14 @@ function renderPlek(p){
   }
   h+='<div class="tiles">'+(p.stage?tile('stage/','Mijn stage','Je missies, weekcheck, quiz en voortgang'):'')+(p.haccp?tile('haccp/?p='+p.key,'HACCP','Leveringen, kerntemperaturen, terugkoelen en frituur'):'')
     +(p.derving?tile('derving/?p='+p.key,'Derving','Weggegooid, kapot, gestolen of verkeerd geboekt, per week'):'')
-    +(p.logFilter?'':tile('voorraad/','Voorraad',SES.mgmt?'Tellen, bestellen en producten, per locatie en afdeling':'Tellen, bestellen en de producten van je afdeling'))+'</div></section>';
+    +(p.voorraad&&SES.mgmt?tile('voorraad/?p='+p.key,'Voorraad tellen','Tellen, bestellen en de producten van '+p.area.toLowerCase()):'')
+    +(p.voorraad&&SES.inkoop?tile('overzicht/?loc='+p.loc.toLowerCase(),'Voorraadoverzicht','In huis, ingekocht, verkocht en afwijkingen van '+p.loc)+tile('inkoop/?loc='+p.loc.toLowerCase(),'Inkoop','Facturen beoordelen en alle ingekochte producten van '+p.loc):'')+'</div></section>';
   return h;
 }
 function chip(href,label,cls,txt){return '<a class="menu-chip ovchip'+(cls?' '+cls:'')+'" href="'+href+'">'+esc(label)+(txt?' <b>'+esc(txt)+'</b>':'')+'</a>'}
 function renderAll(){
   var h='<section class="stack"><div><h2>'+(SES.admin?'Management':esc(SES.label))+'</h2><span class="muted">'+(SES.admin?'Alle locaties en afdelingen':'Jouw afdelingen')+' · '+esc(dayLabel(today()))+'</span></div>'
-    +'<div class="tiles">'+(SES.inkoop?tile('overzicht/','Overzicht','In huis, ingekocht, verkocht en afwijkingen per locatie'):'')+tile('voorraad/','Voorraad','Tellen, bestellen en producten, per locatie en afdeling')+(SES.inkoop?tile('inkoop/','Inkoop uit facturen','Nieuwe producten en prijzen beoordelen'):'')+(SES.admin?tile('admin/','Medewerkers en codes','Wie mag waar inloggen, met een eigen code'):'')+'</div></section>';
+    +'<div class="tiles">'+(SES.admin?tile('admin/','Medewerkers en codes','Wie mag waar inloggen, met een eigen code'):'')+'</div></section>';
   var loc='';
   PLEKKEN.forEach(function(p){
     if(!SES.sees(p.key))return;
@@ -249,6 +250,7 @@ function renderAll(){
     if(p.temp){var t=s&&s.temp;c+=chip(p.key+'/','Temperaturen',!t||!t.set?'':t.bad?'bad':t.done<t.total?'warn':'good',!t||!t.set?'':t.bad?t.bad+' te warm':t.done<t.total?t.done+'/'+t.total:'✓')}
     if(p.haccp)c+=chip('haccp/?p='+p.key,'HACCP','','');
     if(p.derving)c+=chip('derving/?p='+p.key,'Derving','','');
+    if(p.voorraad){c+=chip('voorraad/?p='+p.key,'Voorraad tellen','','');if(SES.inkoop)c+=chip('overzicht/?loc='+p.loc.toLowerCase(),'Voorraadoverzicht','','')+chip('inkoop/?loc='+p.loc.toLowerCase(),'Inkoop','','')}
     h+='<div class="menu-plek"><a class="ovname" href="?p='+p.key+'"><b>'+esc(p.area)+'</b>'+(s?(s.open?'<span class="pill '+(s.bad?'bad':'warn')+'">'+s.open+' open</span>':'<span class="pill good">Bij</span>'):'')+'</a><span class="menu-chips">'+c+'</span></div>';
   });
   if(loc)h+='</div></section>';
@@ -256,7 +258,7 @@ function renderAll(){
 }
 function render(){
   var p=PLEKKEN.filter(function(x){return x.key===VIEWKEY})[0];
-  view.innerHTML=(p?renderPlek(p):SES.mgmt?renderAll():'<section class="stack"><div><h2>'+esc(SES.label)+'</h2></div><div class="tiles">'+tile('voorraad/','Voorraad','Tellen, bestellen en de producten van je afdeling')+'</div></section>')
+  view.innerHTML=(p?renderPlek(p):SES.mgmt?renderAll():'<section class="stack"><div><h2>'+esc(SES.label)+'</h2></div></section>')
     +'<p class="muted startfoot">Ingelogd als <b>'+(SES.naam?'<span translate="no">'+esc(SES.naam)+'</span> · ':'')+esc(SES.label)+'</b>. <button type="button" class="linkbtn" id="uitloggen">Uitloggen of andere afdeling</button></p>';
 }
 view.addEventListener('click',function(ev){if(ev.target.closest('#uitloggen'))SES.logout()});

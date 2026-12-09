@@ -1,5 +1,5 @@
 /* Menu bovenaan elke pagina: één knop linksboven met alle onderdelen.
-   Opbouw: de voorraad (tellen en inkoop), en daaronder per locatie de plekken met wat er per plek is (temperaturen, checklijsten, HACCP, parkeren).
+   Opbouw: per locatie de plekken met wat er per plek is (temperaturen, checklijsten, HACCP, parkeren).
    De plekken komen uit plekken.js; de opmaak staat in menu.css. */
 (function(){
 'use strict';
@@ -26,10 +26,9 @@ function chip(label,href,cur){return '<a class="menu-chip" href="'+href+'"'+(cur
 function link(href,title,sub,cur){return '<a class="menu-link" href="'+href+'"'+(cur?' aria-current="page"':'')+'><span><b>'+title+'</b><small>'+sub+'</small></span>'+(cur?'<span class="menu-here">Je bent hier</span>':'<span class="menu-go" aria-hidden="true">›</span>')+'</a>'}
 var h='<div class="wrap"><nav class="menu-card" aria-label="Alle onderdelen">'
   +link(base||'./','Start',SES?esc(SES.label):'Overzicht',mod==='start')
-  +'<div class="menu-group">Voorraad</div>'
-  +(ink?link(base+'overzicht/','Overzicht','In huis, ingekocht, verkocht en afwijkingen per locatie',mod==='overzicht'):'')
-  +(own&&own.logFilter?'':link(base+'voorraad/','Voorraad tellen en bestellen',mgmt?'Kies hieronder ook direct een afdeling':'Van je eigen afdeling',mod==='voorraad'&&!here))
-  +(ink?link(base+'inkoop/','Inkoop uit facturen','Facturen beoordelen en alle ingekochte producten',mod==='inkoop'):'');
+  ;
+/* voorraad (tellen, overzicht en inkoop) staat bij Bar en Keuken van elke locatie, alleen voor managers (Jan Willem, 9 december 2026) */
+var qloc=(/[?&]loc=([a-z]+)/.exec(location.search)||[])[1]||'';
 var loc='';
 PLEKKEN.forEach(function(p){
   if(!sees(p.key))return;
@@ -40,7 +39,9 @@ PLEKKEN.forEach(function(p){
     +(p.checks===false?'':chip('Checklijsten',base+'checklijst/?p='+p.key,cur&&mod==='check'))
     +(p.log||p.logVan?chip('Logboek',base+'logboek/?p='+p.key,cur&&mod==='log'):'')
     +(p.kamers?chip('Kamercontrole',base+'kamercontrole/?p='+p.key,cur&&mod==='kamer')+chip('Kamerborg',base+'kamerborg/?p='+p.key,cur&&mod==='borg'):'')
-    +(p.voorraad?chip('Voorraad tellen',base+'voorraad/?p='+p.key,cur&&mod==='voorraad'):'')
+    +(p.voorraad&&SES&&SES.mgmt?chip('Voorraad tellen',base+'voorraad/?p='+p.key,cur&&mod==='voorraad'):'')
+    +(p.voorraad&&SES&&SES.inkoop?chip('Voorraadoverzicht',base+'overzicht/?loc='+p.loc.toLowerCase(),mod==='overzicht'&&qloc===p.loc.toLowerCase())
+      +chip('Inkoop',base+'inkoop/?loc='+p.loc.toLowerCase(),mod==='inkoop'&&qloc===p.loc.toLowerCase()):'')
     +(p.verkoop?chip('Verkoop',base+'verkoop/?p='+p.key,cur&&mod==='verkoop'):'')
     +(p.temp?chip('Temperaturen',base+p.key+'/',cur&&mod==='temp'):'')
     +(p.haccp?chip('HACCP',base+'haccp/?p='+p.key,cur&&mod==='haccp'):'')

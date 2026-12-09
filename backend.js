@@ -67,7 +67,8 @@ function allowed(ses){
   if(ses.admin||MODULE==='start')return true;
   var me=ses.mgmt?null:(window.DV_PLEKKEN||[]).filter(function(x){return x.key===ses.plek})[0];
   /* een afdeling die alleen (een deel van) het logboek heeft: geen voorraad, geen checklijsten als die er nog niet zijn */
-  if(MODULE==='voorraad')return !(me&&me.logFilter);
+  /* voorraad, overzicht en inkoop: alleen managers (Jan Willem, 9 december 2026) */
+  if(MODULE==='voorraad')return ses.mgmt&&(!pagePlek()||ses.sees(pagePlek()));
   if(me&&me.checks===false&&MODULE==='check')return false;
   if(MODULE==='inkoop'||MODULE==='overzicht')return ses.inkoop;
   var pp=pagePlek();

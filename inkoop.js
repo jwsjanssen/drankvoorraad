@@ -355,6 +355,8 @@ window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(
 function fail(t,p){$('#view').innerHTML='<div class="empty"><h3>'+esc(t)+'</h3><p>'+esc(p)+'</p></div>'}
 var hv0=location.hash.slice(1);if(VIEWS.indexOf(hv0)>=0)S.view=hv0;
 if(LOCS[ls('inkooploc')])S.loc=ls('inkooploc');
+/* ?loc=<locatie> (vanuit het menu): die locatie, ook als daar niets te beoordelen is */
+var QLOC=(/[?&]loc=([a-z]+)/.exec(location.search)||[])[1];if(QLOC&&LOCS[QLOC]){S.loc=QLOC;S.switched=true}
 if(!window.claude||!window.claude.use){fail('De website is niet goed geladen','Laad de pagina opnieuw. Blijft dit terugkomen, meld het bij de eigenaar.');return}
 window.claude.use('db').then(function(db){
   S.db=db;
