@@ -15,7 +15,7 @@ var KEY=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
 var P=PLEKKEN.filter(function(p){return p.key===KEY&&p.derving})[0];
 var DAGEN=['zo','ma','di','wo','do','vr','za'],DAG=['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'],
     MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
-var CATS=[{k:'tht',l:'THT verlopen',s:'THT'},{k:'breuk',l:'Breuk en schade',s:'Breuk en schade'},{k:'diefstal',l:'Diefstal',s:'Diefstal'},{k:'admin',l:'Administratieve fout',s:'Administratief'}];
+var CATS=[{k:'tht',l:'THT of bedorven',s:'THT/bedorven'},{k:'breuk',l:'Breuk en schade',s:'Breuk en schade'},{k:'diefstal',l:'Diefstal',s:'Diefstal'},{k:'admin',l:'Administratieve fout',s:'Administratief'}];
 var CAT={};CATS.forEach(function(c){CAT[c.k]=c});
 var UNITS=['stuk','kg','gram','liter','portie','fles','pak','doos'];
 var WEKEN=12;   /* het overzicht toont zoveel weken */
