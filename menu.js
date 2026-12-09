@@ -81,3 +81,49 @@ panel.addEventListener('click',function(ev){
 document.addEventListener('click',function(ev){if(isOpen()&&!ev.target.closest('.top'))close()});
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&isOpen()){ev.stopPropagation();close(true)}},true);
 })();
+
+/* Niet per ongeluk kwijt: een invulvenster (#modal) sluit niet zomaar als er iets is ingevuld dat nog niet is opgeslagen.
+   Geldt op alle pagina's voor buiten het kader tikken, Escape en Annuleren/Sluiten; eerst een waarschuwing met
+   "Verder invullen" of "Niet opslaan en sluiten" (Jan Willem, 9 december 2026). De derving heeft dit al zelf. */
+(function(){
+'use strict';
+var m=document.getElementById('modal');
+if(!m||document.body.getAttribute('data-module')==='derving')return;
+var dirty=false,pass=false,again=null;
+function fields(){return m.querySelector('input:not([type=hidden]):not([type=search]):not([readonly]):not([disabled]),textarea:not([readonly]):not([disabled]),select:not([disabled])')}
+function guard(){return dirty&&!m.hidden&&!!fields()}
+function warn(redo){
+  again=redo;
+  var sh=m.querySelector('.sheet')||m,w=m.querySelector('#uw-warn');
+  if(!w){sh.insertAdjacentHTML('beforeend','<div class="note warn" id="uw-warn" role="alert"><p style="margin:0 0 10px"><b>Nog niet opgeslagen.</b> Als je nu sluit, ben je kwijt wat je hebt ingevuld.</p>'
+    +'<div class="rowflex"><button type="button" class="btn primary" id="uw-keep">Verder invullen</button><button type="button" class="btn danger" id="uw-drop">Niet opslaan en sluiten</button></div></div>');w=m.querySelector('#uw-warn')}
+  if(sh.scrollHeight>sh.clientHeight)sh.scrollTop=sh.scrollHeight;else w.scrollIntoView({block:'nearest'});
+  var k=m.querySelector('#uw-keep');if(k)k.focus();
+}
+function mark(ev){if(m.contains(ev.target)&&ev.target.matches&&ev.target.matches('input,textarea,select')&&ev.target.type!=='search')dirty=true}
+document.addEventListener('input',mark,true);
+document.addEventListener('change',mark,true);
+document.addEventListener('click',function(ev){
+  if(pass)return;
+  var t=ev.target;
+  if(t.id==='uw-keep'){ev.stopImmediatePropagation();var w=m.querySelector('#uw-warn');if(w)w.remove();again=null;return}
+  if(t.id==='uw-drop'){ev.stopImmediatePropagation();var r=again;again=null;dirty=false;var w2=m.querySelector('#uw-warn');if(w2)w2.remove();pass=true;try{if(r)r()}finally{pass=false}return}
+  if(!m.contains(t))return;
+  /* knoppen die iets aanzetten (ja/nee, keuzes) tellen ook als invullen */
+  var b=t.closest('button');
+  if(b&&(b.hasAttribute('aria-pressed')||b.hasAttribute('aria-checked')))dirty=true;
+  if(!guard())return;
+  var closer=t===m?m:(b&&(b.hasAttribute('data-close')||b.getAttribute('data-go')==='close')?b:null);
+  if(!closer)return;
+  ev.preventDefault();ev.stopImmediatePropagation();
+  warn(function(){closer.click()});
+},true);
+document.addEventListener('keydown',function(ev){
+  if(pass||ev.key!=='Escape'||!guard())return;
+  ev.preventDefault();ev.stopImmediatePropagation();
+  warn(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))});
+},true);
+/* venster dicht of een nieuw venster: opnieuw beginnen */
+new MutationObserver(function(){if(m.hidden){dirty=false;again=null}}).observe(m,{attributes:true,attributeFilter:['hidden']});
+window.addEventListener('beforeunload',function(ev){if(guard()){ev.preventDefault();ev.returnValue=''}});
+})();
