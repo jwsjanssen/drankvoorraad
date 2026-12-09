@@ -5,7 +5,8 @@
      derving/<plek>_<JJJJ>-W<ww>   {page,e:{<id>:{at,day,by,x,pid,n,u,cat,note,v,edit,gone,goneBy,goneAt}}}
        week = de ISO-week van de datum van de derving; x = artikel (vrije tekst), pid = product uit de productlijst
        (catalog/<locatie>) als de naam daarmee overeenkomt; v = geschatte waarde op het moment van opslaan
-       (inkoopprijs excl. btw × aantal, alleen als de eenheid past).
+       (inkoopprijs excl. btw × aantal, alleen als de eenheid past); pm = zelf ingevulde prijs per eenheid als de
+       productlijst geen bruikbare prijs heeft (dan v = aantal × pm). Zo'n prijs gaat niet naar de productlijst.
    Verwijderen is doorhalen (gone): de regel blijft in de database staan. */
 (function(){
 'use strict';
@@ -20,7 +21,7 @@ var CAT={};CATS.forEach(function(c){CAT[c.k]=c});
 var UNITS=['stuk','kg','gram','liter','portie','fles','pak','doos'];
 var WEKEN=12;   /* het overzicht toont zoveel weken */
 
-var S={db:null,dl:null,view:'week',week:null,logs:{},logsLoaded:false,items:{},catLoaded:false};
+var S={dirty:false,db:null,dl:null,view:'week',week:null,logs:{},logsLoaded:false,items:{},catLoaded:false};
 var chain={},toastT;
 
 /* ---------- hulpjes ---------- */
@@ -30,7 +31,16 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function ls(k,v){try{if(v===undefined)return localStorage.getItem('dv.'+k);localStorage.setItem('dv.'+k,v)}catch(e){return null}}
 function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},4200)}
 function openModal(html){var m=$('#modal');m.innerHTML='<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">'+html+'</div>';m.hidden=false;var f=$('.sheet',m);if(f)f.focus()}
-function closeModal(){var m=$('#modal');m.hidden=true;m.innerHTML=''}
+function closeModal(){var m=$('#modal');m.hidden=true;m.innerHTML='';S.dirty=false}
+/* Sluiten terwijl er iets is ingevuld dat nog niet is opgeslagen (buiten het kader getikt, Escape of Annuleren):
+   eerst vragen, zodat niemand per ongeluk alles kwijt is (Jan Willem, 9 december 2026). */
+function tryClose(){
+  if(!S.dirty||!$('#d-save')){closeModal();return}
+  var w=$('#d-warn');
+  if(!w){$('#d-btns').insertAdjacentHTML('beforebegin','<div class="note warn" id="d-warn" role="alert"><p style="margin:0 0 10px"><b>Nog niet opgeslagen.</b> Als je nu sluit, ben je kwijt wat je hebt ingevuld.</p>'
+    +'<div class="rowflex"><button type="button" class="btn primary" id="d-keep">Verder invullen</button><button type="button" class="btn danger" id="d-drop">Niet opslaan en sluiten</button></div></div>');w=$('#d-warn')}
+  var sh=$('#modal .sheet');if(sh)sh.scrollTop=sh.scrollHeight;$('#d-keep').focus();
+}
 function modalOpen(){return !$('#modal').hidden}
 function p2(n){return (n<10?'0':'')+n}
 function ymd(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
@@ -50,6 +60,7 @@ function weekRange(w){var a=weekMon(w),b=addDays(a,6),da=toDate(a),db=toDate(b);
   return da.getMonth()===db.getMonth()?da.getDate()+'–'+db.getDate()+' '+MND[db.getMonth()]+' '+db.getFullYear():da.getDate()+' '+MND[da.getMonth()]+' – '+db.getDate()+' '+MND[db.getMonth()]+' '+db.getFullYear()}
 function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 function parseQty(v){v=String(v==null?'':v).trim().replace(',','.').replace(/\s/g,'');if(!/^\d{1,5}(\.\d{1,3})?$/.test(v))return null;var n=parseFloat(v);return isFinite(n)&&n>0?n:null}
+function parseEur(v){v=String(v==null?'':v).trim().replace(/€|\s/g,'').replace(',','.');if(!/^\d{1,4}(\.\d{1,2})?$/.test(v))return null;var n=parseFloat(v);return isFinite(n)&&n>0?n:null}
 function nl(n){return String(Math.round(n*1000)/1000).replace('.',',')}
 function eur(x){return '€ '+(Math.round((x||0)*100)/100).toFixed(2).replace('.',',')}
 function atOf(day,time){var a=day.split('-'),t=/^(\d{1,2}):(\d{2})$/.exec(time||'');return new Date(+a[0],+a[1]-1,+a[2],t?+t[1]:12,t?+t[2]:0).toISOString()}
@@ -78,7 +89,7 @@ function value(p,n,u){
 function entries(){
   var a=[];
   Object.keys(S.logs).forEach(function(doc){var es=(S.logs[doc]&&S.logs[doc].e)||{};Object.keys(es).forEach(function(id){var e=es[id];
-    if(e&&e.day&&e.at&&!e.gone&&typeof e.n==='number')a.push({id:id,doc:doc,week:doc.slice(KEY.length+1),at:e.at,day:e.day,by:e.by||'',x:e.x||'',pid:e.pid||'',n:e.n,u:e.u||'',cat:e.cat||'',note:e.note||'',v:typeof e.v==='number'?e.v:null,edit:e.edit||null})})});
+    if(e&&e.day&&e.at&&!e.gone&&typeof e.n==='number')a.push({id:id,doc:doc,week:doc.slice(KEY.length+1),at:e.at,day:e.day,by:e.by||'',x:e.x||'',pid:e.pid||'',n:e.n,u:e.u||'',cat:e.cat||'',note:e.note||'',v:typeof e.v==='number'?e.v:null,pm:typeof e.pm==='number'?e.pm:null,edit:e.edit||null})})});
   return a.sort(function(x,y){return x.at<y.at?1:-1});
 }
 function find(id){return entries().filter(function(e){return e.id===id})[0]}
@@ -119,7 +130,7 @@ function money(x){return x.p?eur(x.v):'geen prijs'}
 function catPill(k){var c=CAT[k];return '<span class="pill'+(k==='diefstal'?' bad':k==='tht'?' warn':'')+'">'+esc(c?c.s:k)+'</span>'}
 function entryRow(e){
   return '<li><button type="button" class="hrow" data-eid="'+esc(e.id)+'"><span class="htime num">'+hm(new Date(e.at))+'</span>'
-    +'<span class="hmain"><b translate="no">'+esc(e.x)+'</b><span class="hsub">'+esc(qtyText(e))+(e.v!==null?' · '+esc(eur(e.v)):'')+(e.by?' · <span translate="no">'+esc(e.by)+'</span>':'')+'</span>'
+    +'<span class="hmain"><b translate="no">'+esc(e.x)+'</b><span class="hsub">'+esc(qtyText(e))+(e.v!==null?' · '+esc(eur(e.v))+(e.pm!==null?' (eigen prijs)':''):'')+(e.by?' · <span translate="no">'+esc(e.by)+'</span>':'')+'</span>'
     +(e.note?'<span class="hsub" translate="no">'+esc(e.note)+'</span>':'')+'</span>'+catPill(e.cat)+'</button></li>';
 }
 function renderWeek(){
@@ -163,7 +174,7 @@ function renderOverview(){
       +'<td><b>'+s.n+'</b>'+(s.n?'<div class="muted">'+esc(s.n>s.nv?eur(s.v):'geen prijs')+'</div>':'')+'</td></tr>';
   });
   h+='</tbody></table></div>';
-  h+='<p class="muted" style="font-size:13px">De waarde is een schatting: aantal × inkoopprijs (excl. btw) uit de productlijst, alleen als het artikel in de productlijst staat en de eenheid past. Tik op een week om de regels te zien.</p></section>';
+  h+='<p class="muted" style="font-size:13px">De waarde is een schatting: aantal × inkoopprijs (excl. btw) uit de productlijst, of × de prijs die bij het noteren zelf is ingevuld. Tik op een week om de regels te zien.</p></section>';
   $('#view').innerHTML=h;
 }
 
@@ -187,6 +198,7 @@ function openEntry(id){
   h+='<div class="field"><span class="flabel" id="d-cat-l">Oorzaak</span><div class="dvseg" role="group" aria-labelledby="d-cat-l" id="d-cat">'
     +CATS.map(function(c){return '<button type="button" data-cat="'+c.k+'" aria-pressed="'+(e&&e.cat===c.k?'true':'false')+'">'+esc(c.l)+'</button>'}).join('')+'</div></div>';
   h+=field('d-note','Actie of opmerking','<input class="input" id="d-note" autocomplete="off" maxlength="300" placeholder="bv. weggegooid, leverancier gebeld" value="'+esc(e?e.note:'')+'">');
+  h+='<div class="field" id="d-pwrap" hidden><label for="d-pm" id="d-pl">Prijs per stuk (excl. btw)</label><input class="input" id="d-pm" inputmode="decimal" autocomplete="off" placeholder="bv. 1,25" value="'+(e&&e.pm!==null?esc(String(e.pm.toFixed(2)).replace('.',',')):'')+'"><small id="d-pm-s"></small></div>';
   h+='<p class="note" id="d-val" hidden></p>';
   if(e&&e.edit)h+='<p class="muted" style="font-size:13px;margin:0">Aangepast door <span translate="no">'+esc(e.edit.by||'')+'</span>.</p>';
   h+='<p class="gate-msg" id="d-msg" role="alert" style="min-height:0"></p>';
@@ -206,8 +218,16 @@ function syncForm(pickUnit){
   }
   if(hint)hint.textContent=p?'Uit de productlijst: per '+p.unit+(p.price!==null?', '+eur(p.price)+' excl. btw':', zonder prijs')+'.':'Kies uit de productlijst als het kan, dan rekent de site de waarde uit.';
   var n=parseQty($('#d-n').value),v=p&&n?value(p,n,u.value):null;
-  val.hidden=!(p&&n);
-  if(p&&n)val.textContent=v!==null?'Geschatte waarde: '+eur(v)+' (inkoopprijs excl. btw).':'Geen waarde: de eenheid past niet bij het product ('+p.unit+').';
+  /* geen prijs uit de productlijst (onbekend artikel, product zonder prijs of andere eenheid): zelf een prijs invullen */
+  var auto=p&&value(p,1,u.value)!==null,pw=$('#d-pwrap');
+  pw.hidden=auto;
+  if(!auto){
+    $('#d-pl').textContent='Prijs per '+u.value+' (excl. btw)';
+    $('#d-pm-s').textContent=(!p?'Dit artikel staat niet in de productlijst.':p.price===null?'Dit product heeft nog geen prijs in de productlijst.':'De eenheid past niet bij de productlijst ('+p.unit+').')+' Vul de prijs in als je hem weet, dan telt de waarde mee.';
+  }
+  var pm=auto?null:parseEur($('#d-pm').value);
+  if(auto)val.hidden=!n,val.textContent=n?'Geschatte waarde: '+eur(v)+' (inkoopprijs excl. btw).':'';
+  else{val.hidden=!(n&&pm);if(n&&pm)val.textContent='Waarde: '+eur(Math.round(n*pm*100)/100)+' (zelf ingevulde prijs).'}
 }
 function doSave(){
   var sheet=$('#modal .sheet'),id=sheet.getAttribute('data-eid'),old=id?find(id):null,msg=$('#d-msg');
@@ -221,10 +241,12 @@ function doSave(){
   if(!catB){msg.textContent='Kies de oorzaak.';$('#d-cat button').focus();return}
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>today()){msg.textContent='Kies een datum, vandaag of eerder.';$('#d-day').focus();return}
   if(!/^\d{1,2}:\d{2}$/.test(time)){msg.textContent='Vul het tijdstip in.';$('#d-time').focus();return}
+  var p0=productByName(x),auto=value(p0,n,u),pm=null,pmRaw=$('#d-pm').value.trim();
+  if(auto===null&&pmRaw){pm=parseEur(pmRaw);if(pm===null){msg.textContent='Vul bij prijs een bedrag in, bijvoorbeeld 1,25. Of laat het leeg.';$('#d-pm').focus();return}}
   ls('naam',naam);
-  var p=productByName(x),at=atOf(day,time);
+  var p=p0,at=atOf(day,time);
   if(Date.parse(at)>Date.now()+60000){msg.textContent='Dat tijdstip is nog niet geweest.';$('#d-time').focus();return}
-  var e={at:at,day:day,by:old?old.by:naam,x:x,pid:p?p.id:null,n:n,u:u,cat:catB.getAttribute('data-cat'),note:$('#d-note').value.trim(),v:value(p,n,u)};
+  var e={at:at,day:day,by:old?old.by:naam,x:x,pid:p?p.id:null,n:n,u:u,cat:catB.getAttribute('data-cat'),note:$('#d-note').value.trim(),v:auto!==null?auto:pm!==null?Math.round(n*pm*100)/100:null,pm:auto===null?pm:null};
   if(old)e.edit={by:naam,at:new Date().toISOString()};
   var doc=KEY+'_'+isoWeek(day),b=$('#d-save');b.disabled=true;b.textContent='Opslaan…';
   var job;
@@ -247,10 +269,10 @@ function doDelete(){
   saveEntry(e.doc,e.id,{gone:true,goneBy:naam,goneAt:new Date().toISOString()}).then(function(){closeModal();render();toast('Regel verwijderd.')},function(){b.disabled=false;toast('Verwijderen lukt niet. Controleer je internetverbinding.')});
 }
 function buildCsv(w){
-  var L=[['Week','Datum','Tijdstip','Locatie','Plek','Naam medewerker','Artikel','Aantal','Eenheid','Oorzaak','Actie of opmerking','Geschatte waarde (excl. btw)','In productlijst']];
+  var L=[['Week','Datum','Tijdstip','Locatie','Plek','Naam medewerker','Artikel','Aantal','Eenheid','Oorzaak','Actie of opmerking','Geschatte waarde (excl. btw)','In productlijst','Prijs zelf ingevuld (per eenheid)']];
   function q(v){v=String(v==null?'':v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
   weekEntries(w).slice().reverse().forEach(function(e){
-    L.push([weekNr(w),e.day,hm(new Date(e.at)),P.loc,P.area,e.by,e.x,nl(e.n),e.u,CAT[e.cat]?CAT[e.cat].l:e.cat,e.note,e.v!==null?String(e.v.toFixed(2)).replace('.',','):'',e.pid?'ja':'nee']);
+    L.push([weekNr(w),e.day,hm(new Date(e.at)),P.loc,P.area,e.by,e.x,nl(e.n),e.u,CAT[e.cat]?CAT[e.cat].l:e.cat,e.note,e.v!==null?String(e.v.toFixed(2)).replace('.',','):'',e.pid?'ja':'nee',e.pm!==null?String(e.pm.toFixed(2)).replace('.',','):'']);
   });
   return '﻿'+L.map(function(r){return r.map(q).join(';')}).join('\r\n');
 }
@@ -261,14 +283,16 @@ document.addEventListener('click',function(ev){
   var el=ev.target.closest('a[href^="#"]');
   if(el&&el.closest('.tabs')){ev.preventDefault();var v=el.getAttribute('href').slice(1);try{history.replaceState(null,'',location.pathname+location.search+'#'+v)}catch(e){}setView(v);return}
   el=ev.target.closest('button');if(!el)return;
-  if(el.hasAttribute('data-close')){closeModal();return}
+  if(el.hasAttribute('data-close')){tryClose();return}
+  if(el.id==='d-keep'){var w=$('#d-warn');if(w)w.remove();var f=$('#d-x');if(f&&!f.value)f.focus();return}
+  if(el.id==='d-drop'){closeModal();return}
   if(el.id==='wprev'){S.week=addWeeks(S.week,-1);render();return}
   if(el.id==='wnext'){var nx=addWeeks(S.week,1);if(nx<=isoWeek(today()))S.week=nx;render();return}
   if(el.id==='towk'){S.week=isoWeek(today());render();return}
   if(el.hasAttribute('data-week')){S.week=el.getAttribute('data-week');try{history.replaceState(null,'',location.pathname+location.search+'#week')}catch(e){}setView('week');return}
   if(el.hasAttribute('data-new')){openEntry(null);return}
   if(el.hasAttribute('data-eid')){openEntry(el.getAttribute('data-eid'));return}
-  if(el.hasAttribute('data-cat')){$all('button',el.parentNode).forEach(function(b){b.setAttribute('aria-pressed',b===el?'true':'false')});return}
+  if(el.hasAttribute('data-cat')){S.dirty=true;$all('button',el.parentNode).forEach(function(b){b.setAttribute('aria-pressed',b===el?'true':'false')});return}
   if(el.id==='d-save'){doSave();return}
   if(el.id==='d-del'){askDelete();return}
   if(el.id==='d-del2'){doDelete();return}
@@ -277,13 +301,15 @@ document.addEventListener('click',function(ev){
     (S.dl?S.dl.save({filename:name,data:data}):Promise.reject()).then(null,function(){toast('Downloaden lukt niet op dit apparaat.')});return;
   }
 });
-document.addEventListener('input',function(ev){var id=ev.target.id;if(id==='d-x'||id==='d-n')syncForm(id==='d-x')});
-document.addEventListener('change',function(ev){if(ev.target.id==='d-u')syncForm(false)});
+document.addEventListener('input',function(ev){if(ev.target.closest('#modal'))S.dirty=true;var id=ev.target.id;if(id==='d-x'||id==='d-n'||id==='d-pm')syncForm(id==='d-x')});
+document.addEventListener('change',function(ev){if(ev.target.closest('#modal'))S.dirty=true;if(ev.target.id==='d-u')syncForm(false)});
 document.addEventListener('keydown',function(ev){
-  if(ev.key==='Escape'&&modalOpen()){closeModal();return}
+  if(ev.key==='Escape'&&modalOpen()){tryClose();return}
   if(ev.key==='Enter'&&modalOpen()&&ev.target.tagName==='INPUT'){ev.preventDefault();doSave()}
 });
-$('#modal').addEventListener('click',function(ev){if(ev.target===this)closeModal()});
+$('#modal').addEventListener('click',function(ev){if(ev.target===this)tryClose()});
+/* ook bij weggaan van de pagina (menu, herladen) waarschuwt de browser zelf */
+window.addEventListener('beforeunload',function(ev){if(S.dirty&&modalOpen()&&$('#d-save')){ev.preventDefault();ev.returnValue=''}});
 window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(v&&v!==S.view)setView(v)});
 
 /* ---------- start ---------- */
