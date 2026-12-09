@@ -16,7 +16,7 @@ var KEY=(/[?&]p=([a-z0-9-]+)/.exec(location.search)||[])[1]||'';
 var P=PLEKKEN.filter(function(p){return p.key===KEY&&p.derving})[0];
 var DAGEN=['zo','ma','di','wo','do','vr','za'],DAG=['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'],
     MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
-var CATS=[{k:'tht',l:'THT of bedorven',s:'THT/bedorven'},{k:'breuk',l:'Breuk en schade',s:'Breuk en schade'},{k:'diefstal',l:'Diefstal',s:'Diefstal'},{k:'admin',l:'Administratieve fout',s:'Administratief'}];
+var CATS=[{k:'tht',l:'THT of bedorven',s:'THT/bedorven'},{k:'buffet',l:'Te lang op buffet',s:'Buffet'},{k:'breuk',l:'Breuk en schade',s:'Breuk en schade'},{k:'diefstal',l:'Diefstal',s:'Diefstal'},{k:'admin',l:'Administratieve fout',s:'Administratief'}];
 var CAT={};CATS.forEach(function(c){CAT[c.k]=c});
 var UNITS=['stuk','kg','gram','liter','portie','fles','pak','doos'];
 var WEKEN=12;   /* het overzicht toont zoveel weken */
@@ -127,7 +127,7 @@ function render(){
 }
 /* een bedrag, of een streepje als er geen enkele regel met prijs is */
 function money(x){return x.p?eur(x.v):'geen prijs'}
-function catPill(k){var c=CAT[k];return '<span class="pill'+(k==='diefstal'?' bad':k==='tht'?' warn':'')+'">'+esc(c?c.s:k)+'</span>'}
+function catPill(k){var c=CAT[k];return '<span class="pill'+(k==='diefstal'?' bad':k==='tht'||k==='buffet'?' warn':'')+'">'+esc(c?c.s:k)+'</span>'}
 function entryRow(e){
   return '<li><button type="button" class="hrow" data-eid="'+esc(e.id)+'"><span class="htime num">'+hm(new Date(e.at))+'</span>'
     +'<span class="hmain"><b translate="no">'+esc(e.x)+'</b><span class="hsub">'+esc(qtyText(e))+(e.v!==null?' · '+esc(eur(e.v))+(e.pm!==null?' (eigen prijs)':''):'')+(e.by?' · <span translate="no">'+esc(e.by)+'</span>':'')+'</span>'

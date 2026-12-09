@@ -407,6 +407,7 @@ table.soptab{width:100%;border-collapse:collapse;font-size:14px}
 .dvcats li b{text-align:right}
 .dvday{font-size:13px;font-weight:700;color:var(--muted);margin:6px 0 -4px}
 .dvseg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.dvseg button:last-child:nth-child(odd){grid-column:1/-1}
 .dvseg button{border:1px solid var(--control);background:var(--surface);border-radius:var(--r);padding:9px 10px;min-height:46px;font-weight:600;font-size:14px;color:var(--ink)}
 .dvseg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .dvpair{grid-template-columns:repeat(2,minmax(0,1fr))}
