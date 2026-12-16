@@ -401,6 +401,16 @@ function renderAll(){
         return '<span>'+esc(p.area)+' '+(last?'geteld '+weekLabel(last.week):'nog niet geteld')+'</span>'}).join(' · ');
       extra+='<a class="ov-row ov-small" href="'+(SES.inkoop?'overzicht/?loc='+lk:'voorraad/?p='+vp[0].key)+'"><b>Voorraad</b><span class="ov-st">'+txt+'</span><span class="menu-go" aria-hidden="true">›</span></a>';
     }
+    /* kassa (kassa.js): de laatste telling met afdracht en fooi, en wat er in de kluis hoort te liggen (alleen management) */
+    var kp=ps.filter(function(p){return p.kassa})[0];
+    if(SES.mgmt&&kp&&window.DV_KASSA){
+      var KS=window.DV_KASSA,lt=null,it=KS.items(D.kassa,kp.key);
+      for(var i=0;i<it.length;i++){if(!it[i].dicht){lt=it[i];break}}
+      var kc=lt&&KS.calc(lt);
+      extra+='<a class="ov-row ov-small" href="kassa/?p='+kp.key+'"><b>Kassa</b><span class="ov-st">'
+        +(lt?'<span>'+esc(dayLabel(lt.dag))+'</span> · <span>afdracht '+esc(eurFmt(kc.env))+'</span> · <span>'+(kc.fooi<-0.5?'verschil '+esc(eurFmt(kc.fooi)):'fooi '+esc(eurFmt(kc.fooi)))+'</span> · <span>kluis '+esc(eurFmt(KS.saldo(D.kassa,kp.key)))+'</span>':'<span>Nog niet geteld</span>')
+        +'</span><span class="menu-go" aria-hidden="true">›</span></a>';
+    }
     h+='<div class="card ov-loc"><h3>'+esc(L)+' <span class="muted">· vandaag</span></h3>'+rows+(extra?'<div class="ov-extra">'+extra+'</div>':'')+'</div>';
   });
   return h+'</div></section>';

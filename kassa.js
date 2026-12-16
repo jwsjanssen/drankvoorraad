@@ -111,7 +111,7 @@ function formHtml(){
   return '<form class="ks-form" id="ks-form" novalidate>'
     +'<div class="ks-dagrow"><div class="field"><label for="ks-dag">Kassadag</label><input class="input" type="date" id="ks-dag" value="'+d+'" max="'+today()+'"></div>'
     +'<p class="muted ks-hint">Na middernacht tot 06:00 hoort de telling nog bij de dag ervoor.</p></div>'
-    +'<fieldset class="ks-sec"><legend>1. Omzet</legend>'+money('ks-A','Omzet volgens de kassabon','Z-rapport van de kassa','A')
+    +'<fieldset class="ks-sec"><legend>1. Omzet</legend>'+money('ks-A','Totaal betalingen volgens de kassabon','onderaan de kassabon bij Betalingen, de regel Totaal (niet de omzet bovenaan)','A')
     +'<div class="lb-pics" data-slotbox="omzet">'+slotHtml('omzet')+'</div></fieldset>'
     +'<fieldset class="ks-sec"><legend>2. Pin</legend>'+PIN.map(function(x){return money('ks-'+x[0],x[1],'',x[0])}).join('')
     +'<p class="muted ks-hint">Vul per kaartsoort het totaal van beide pinapparaten samen in.</p>'
@@ -153,7 +153,7 @@ function saveNew(dicht){
     var A=val('ks-A'),bad=null;
     ['ks-A','ks-B','ks-C','ks-D','ks-E','ks-H'].forEach(function(id){if(!bad&&isNaN(val(id)))bad=id});
     if(bad){msg('Dit bedrag klopt niet. Gebruik alleen cijfers en een komma, bijvoorbeeld 1234,50.');$('#'+bad).focus();return}
-    if(!$('#ks-A').value.trim()){msg('Vul de omzet volgens de kassabon in.');$('#ks-A').focus();return}
+    if(!$('#ks-A').value.trim()){msg('Vul het totaal van de betalingen volgens de kassabon in.');$('#ks-A').focus();return}
     if(!S.pics.omzet.length){msg('Maak een foto van de omzetbon.');return}
     if(!S.pics.pin.length){msg('Maak een foto van de pin-totaalbon.');return}
     if(!kas()){msg('Tel de kassalade: vul per biljet en munt in hoeveel stuks er liggen.');return}
@@ -248,21 +248,63 @@ function bigFoto(p){
   o.addEventListener('click',close);document.addEventListener('keydown',key,true);
   document.body.appendChild(o);o.querySelector('button').focus();
 }
+/* Zo is het berekend: dezelfde rekenregels als DV_KASSA.calc, maar uitgeschreven zoals een mens het narekent */
+function calcRows(x){
+  var c=K.calc(x),r=K.r2,R=[],kb=r(r(x.A)-c.pin);
+  R.push(['Totaal betalingen volgens de kassabon',eur(x.A),'']);
+  R.push(['Pin ('+PIN.filter(function(p){return x[p[0]]}).map(function(p){return p[1]+' '+eur(x[p[0]])}).join(', ')+')','− '+eur(c.pin),'']);
+  R.push(['Contant volgens de kassabon (hoort gelijk te zijn aan Kontant op de bon)',eur(kb),'sum']);
+  R.push(['Geteld in de kassalade',eur(x.kas),'']);
+  R.push(['Wisselgeld aan het begin van de dag','− '+eur(c.W0),'']);
+  if(x.H)R.push(['Boodschappen betaald uit de kassa','+ '+eur(x.H),'']);
+  R.push(['Contant ontvangen',eur(c.F),'sum']);
+  R.push([c.fooi<-0.5?'Kassaverschil (ontvangen − kassabon)':'Fooi (ontvangen − kassabon)',eur(c.fooi),c.fooi<-0.5?'sum bad':'sum good']);
+  return R;
+}
+function rowsHtml(R){return '<table class="ks-tab ks-calc"><tbody>'+R.map(function(q){return '<tr class="'+q[2]+'"><td>'+esc(q[0])+'</td><td>'+esc(q[1])+'</td></tr>'}).join('')+'</tbody></table>'}
+function afdrachtRows(x){
+  var c=K.calc(x),R=[['Geteld in de kassalade',eur(x.kas),''],['Wisselgeld dat in de kassa blijft','− '+eur(c.L),''],['Afdracht in de envelop',eur(c.env),'sum']];
+  if(x.H)R.push(['Boodschappenbonnen in de envelop',eur(x.H),'']);
+  if(x.blauw)R.push(['Blauwe munten in de envelop',x.blauw+' × € '+K.BLAUW+' = '+eur(x.blauw*K.BLAUW),'']);
+  if(x.stempel)R.push(['Volle stempelkaarten in de envelop',String(x.stempel),'']);
+  return R;
+}
+function corrHtml(x){
+  var cs=x.corr?Object.keys(x.corr).sort().map(function(k){return x.corr[k]}):[];
+  return cs.map(function(q){var o=q.old||{},ch=Object.keys(o).map(function(f){return (f==='A'?'kassabon':f==='H'?'boodschappen':(PIN.filter(function(p){return p[0]===f})[0]||[0,f])[1])+' '+eur(o[f])+' → '+eur(q.nw?q.nw[f]:x[f])}).join(', ');
+    return '<p class="ks-small"><span class="pill">Gecorrigeerd</span> '+esc(ch)+' · <span translate="no">'+esc(q.by)+'</span>'+(q.note?': <span translate="no">'+esc(q.note)+'</span>':'')+'</p>'}).join('');
+}
+function corrForm(x){
+  var F=[['A','Totaal betalingen volgens de kassabon']].concat(PIN).concat([['H','Boodschappen uit de kassa']]);
+  return '<form class="ks-afform" id="ks-corrform" data-id="'+esc(x.id)+'" novalidate>'+F.map(function(f){return '<div class="ks-r"><label for="ks-c'+f[0]+'">'+esc(f[1])+'</label><span class="ks-eur"><span aria-hidden="true">€</span><input class="input" id="ks-c'+f[0]+'" inputmode="decimal" value="'+(K.r2(x[f[0]])).toFixed(2).replace('.',',')+'"></span></div>'}).join('')
+    +'<div class="field"><label for="ks-cn">Waarom</label><input class="input" id="ks-cn" maxlength="200" placeholder="Bijvoorbeeld: omzet bovenaan ingevuld in plaats van totaal betalingen"></div>'
+    +'<p class="gate-msg" id="ks-cmsg" role="alert" style="min-height:0"></p><div class="lb-btns"><button type="submit" class="btn primary">Correctie opslaan</button><button type="button" class="btn ghost" data-corr="'+esc(x.id)+'">Annuleren</button></div></form>';
+}
+function saveCorr(f){
+  var x=find(f.getAttribute('data-id')),m=$('#ks-cmsg');if(!x)return;
+  var nw={},old={},bad=false;
+  ['A','B','C','D','E','H'].forEach(function(k){var v=parseEur($('#ks-c'+k).value);if(isNaN(v)){bad=true;return}v=K.r2(v);if(v!==K.r2(x[k])){old[k]=K.r2(x[k]);nw[k]=v}});
+  if(bad){m.textContent='Dit bedrag klopt niet. Gebruik alleen cijfers en een komma, bijvoorbeeld 1234,50.';return}
+  if(!Object.keys(nw).length){m.textContent='Er is niets veranderd.';return}
+  var note=$('#ks-cn').value.trim();if(!note){m.textContent='Schrijf erbij waarom je corrigeert.';$('#ks-cn').focus();return}
+  var patch={},c={};for(var k in nw)patch[k]=nw[k];
+  c['c'+Date.now().toString(36)]={at:new Date().toISOString(),by:naam()||SES.label,note:note,old:old,nw:nw};patch.corr=c;patch.ok=null;
+  patchT(x,patch).then(function(){S.corr=null;renderAll(true);toast('Correctie opgeslagen.')},function(){m.textContent=FOUT});
+}
 function detailHtml(x){
-  var c=K.calc(x),R=[['Omzet volgens de kassabon (A)',eur(x.A)]];
-  PIN.forEach(function(p){R.push([p[1]+' ('+p[0]+')',eur(x[p[0]])])});
-  R.push(['Pin totaal',eur(c.pin)],['Geteld in de kassalade',eur(x.kas)],['Wisselgeld bij begin','− '+eur(c.W0)],['Boodschappen (H)',eur(x.H)],['Contant incl. bonnen (F)',eur(c.F)],
-    ['Totaal ontvangen (G)',eur(c.G)],['Fooi (G − A)',eur(c.fooi)],['Wisselgeld achtergelaten',eur(c.L)],['In de envelop',eur(c.env)],['Blauwe munten',String(x.blauw||0)+' × € '+K.BLAUW+' = '+eur((x.blauw||0)*K.BLAUW)],['Volle stempelkaarten',String(x.stempel||0)]);
-  var h='<div class="ks-det"><table class="ks-tab"><tbody>'+R.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td></tr>'}).join('')+'</tbody></table>'
-    +(x.laat?splitHtml(x):telTxt(x)?'<p class="ks-small"><b>Geteld:</b> '+esc(telTxt(x))+'</p>':'')
+  var h='<div class="ks-det"><div class="ks-calcs"><div><h4>Zo is de fooi berekend</h4>'+rowsHtml(calcRows(x))+'</div>'
+    +'<div><h4>Afdracht</h4>'+rowsHtml(afdrachtRows(x))+'</div></div>'
+    +corrHtml(x)
+    +(x.laat?'<h4>Per biljet en munt</h4>'+splitHtml(x):telTxt(x)?'<p class="ks-small"><b>Geteld:</b> '+esc(telTxt(x))+'</p>':'')
     +(x.tekort&&x.tekort.length?'<p class="ks-small"><span class="pill warn">Te weinig wisselgeld</span> '+esc(tekortTxt(x))+'</p>':'')
     +(x.note?'<p class="ks-small"><b>Opmerking:</b> <span translate="no">'+esc(x.note)+'</span></p>':'')
     +'<p class="ks-small">Geteld door <span translate="no">'+esc(x.by)+'</span> op '+esc(dayLabel(x.t.slice(0,10))+' '+tijd(x.t))
     +(x.kluis?' · in de kluis om '+esc(tijd(x.kluis.at)):' · <b>nog niet als in de kluis bevestigd</b>')+'</p>'
     +fotoBtns(x)
     +(x.ok?'<p class="ks-ok"><span aria-hidden="true">✓</span> Gecontroleerd door <span translate="no">'+esc(x.ok.by)+'</span>'+(x.ok.note?': <span translate="no">'+esc(x.ok.note)+'</span>':'')+'</p>':'')
-    +'<div class="lb-btns">'+(x.ok?'':'<button type="button" class="btn" data-okt="'+esc(x.id)+'">Gecontroleerd</button>')
-    +'<button type="button" class="btn ghost danger" data-del="'+esc(x.id)+'">'+(S.sure2==='del'+x.id?'Zeker? Dan kan er opnieuw worden geteld. Tik nog eens':'Telling verwijderen')+'</button></div></div>';
+    +(S.corr===x.id?corrForm(x):'<div class="lb-btns">'+(x.ok?'':'<button type="button" class="btn" data-okt="'+esc(x.id)+'">Gecontroleerd</button>')
+    +'<button type="button" class="btn ghost" data-corr="'+esc(x.id)+'">Bedragen corrigeren</button>'
+    +'<button type="button" class="btn ghost danger" data-del="'+esc(x.id)+'">'+(S.sure2==='del'+x.id?'Zeker? Dan kan er opnieuw worden geteld. Tik nog eens':'Telling verwijderen')+'</button></div>')+'</div>';
   return h;
 }
 function monthHtml(){
@@ -275,15 +317,15 @@ function monthHtml(){
     if(!x){rows+='<div class="ks-day miss"><span class="ks-d">'+esc(dayLabel(dag))+'</span><span class="ks-v">'+(dag<bd?'<span class="pill bad">Niet geteld</span>':'<span class="pill">Nog niet geteld</span>')+'</span>'
       +(dag<bd?'<button type="button" class="btn ghost ks-sm" data-dicht="'+dag+'">'+(S.sure2==='dicht'+dag?'Zeker? Tik nog eens':'Was dicht')+'</button>':'')+'</div>';continue}
     if(x.dicht){rows+='<div class="ks-day"><span class="ks-d">'+esc(dayLabel(dag))+'</span><span class="ks-v muted">Dicht</span><button type="button" class="btn ghost ks-sm" data-del="'+esc(x.id)+'">'+(S.sure2==='del'+x.id?'Zeker?':'Toch open')+'</button></div>';continue}
-    var c=K.calc(x);tot.n++;tot.A+=x.A||0;tot.pin+=c.pin;tot.kas+=c.env;tot.fooi+=c.fooi;tot.H+=x.H||0;tot.stempel+=x.stempel||0;tot.blauw+=x.blauw||0;
+    var c=K.calc(x);tot.n++;tot.A+=x.A||0;tot.afd=(tot.afd||0)+c.env;tot.pin+=c.pin;tot.kas+=c.env;tot.fooi+=c.fooi;tot.H+=x.H||0;tot.stempel+=x.stempel||0;tot.blauw+=x.blauw||0;
     rows+='<div class="ks-dayw'+(S.open[x.id]?' open':'')+'"><button type="button" class="ks-day" data-open="'+esc(x.id)+'" aria-expanded="'+!!S.open[x.id]+'"><span class="ks-d">'+esc(dayLabel(dag))+'</span>'
-      +'<span class="ks-v"><span>Omzet '+eur(x.A)+'</span><span>Envelop '+eur(c.env)+'</span>'+fooiHtml(c)+(x.kluis?'':'<span class="pill warn">Kluis?</span>')+(x.ok?'<span class="pill">✓</span>':'')+'</span>'
+      +'<span class="ks-v"><span>Kassabon '+eur(x.A)+'</span><span>Afdracht '+eur(c.env)+'</span>'+fooiHtml(c)+(x.kluis?'':'<span class="pill warn">Kluis?</span>')+(x.ok?'<span class="pill">✓</span>':'')+'</span>'
       +'<span class="menu-go" aria-hidden="true">›</span></button>'+(S.open[x.id]?detailHtml(x):'')+'</div>';
   }
   var mm=+a[1]-1;
   return '<div class="card ks-month"><div class="ks-rhd"><button type="button" class="btn ghost ks-sm" data-m="-1" aria-label="Vorige maand">‹</button><h3>'+MAAND[mm]+' '+a[0]+'</h3>'
     +'<button type="button" class="btn ghost ks-sm" data-m="1" aria-label="Volgende maand"'+(m>=bd.slice(0,7)?' hidden':'')+'>›</button></div>'
-    +'<div class="ks-tots"><span><b>'+eur(tot.A)+'</b> omzet</span><span><b>'+eur(tot.pin)+'</b> pin</span><span><b>'+eur(tot.kas)+'</b> in enveloppen</span><span><b>'+eur(tot.fooi)+'</b> fooi</span><span><b>'+eur(tot.H)+'</b> boodschappen</span><span><b>'+tot.stempel+'</b> stempelkaarten</span><span><b>'+tot.blauw+'</b> blauwe munten</span></div>'
+    +'<div class="ks-tots"><span><b>'+eur(tot.A)+'</b> betalingen kassabon</span><span><b>'+eur(tot.pin)+'</b> pin</span><span><b>'+eur(tot.kas)+'</b> afdracht</span><span><b>'+eur(tot.fooi)+'</b> fooi</span><span><b>'+eur(tot.H)+'</b> boodschappen</span><span><b>'+tot.stempel+'</b> stempelkaarten</span><span><b>'+tot.blauw+'</b> blauwe munten</span></div>'
     +(rows||'<p class="muted">Nog niets in deze maand.</p>')+'</div>';
 }
 function kluisHtml(){
@@ -387,6 +429,7 @@ view.addEventListener('click',function(ev){
     var by=naam();if(!by){toast('Vul eerst je naam in bij de telling.');return}
     patchT(x,{kluis:{at:new Date().toISOString(),by:by}}).then(function(){toast('Genoteerd: envelop ligt in de kluis.');renderAll(true)},function(){toast(FOUT)});return}
   if(el.hasAttribute('data-foto')&&(x=find(el.getAttribute('data-foto')))){S.show[x.id]=true;loadFotos(x);renderAll(true);return}
+  if(el.hasAttribute('data-corr')){var ci=el.getAttribute('data-corr');S.corr=S.corr===ci?null:ci;renderAll(true);return}
   if(el.hasAttribute('data-okt')&&(x=find(el.getAttribute('data-okt')))){
     patchT(x,{ok:{at:new Date().toISOString(),by:naam()||SES.label}}).then(function(){renderAll(true)},function(){toast(FOUT)});return}
   if(el.hasAttribute('data-del')&&(x=find(el.getAttribute('data-del')))){
@@ -395,7 +438,7 @@ view.addEventListener('click',function(ev){
   }
 });
 function resetSave(){if(S.sure===false){var b=$('#ks-save');if(b&&!b.disabled)b.textContent='Telling opslaan'}}
-view.addEventListener('submit',function(ev){ev.preventDefault();if(ev.target.id==='ks-form')saveNew(false);else if(ev.target.id==='ks-afform')saveAf();else if(ev.target.id==='ks-thform')saveTh()});
+view.addEventListener('submit',function(ev){ev.preventDefault();if(ev.target.id==='ks-form')saveNew(false);else if(ev.target.id==='ks-afform')saveAf();else if(ev.target.id==='ks-thform')saveTh();else if(ev.target.id==='ks-corrform')saveCorr(ev.target)});
 view.addEventListener('input',function(ev){
   var t=ev.target;
   if(t.hasAttribute('data-teln')){var v=+t.getAttribute('data-teln'),n=parseInt(t.value.replace(/\D/g,''),10)||0;if(String(n||'')!==t.value)t.value=n||'';S.tel[v]=n;telSync()}

@@ -69,3 +69,17 @@ button.ks-day{cursor:pointer}
 .ks-split tfoot td{font-weight:600;border-bottom:0}
 .ks-split .ks-kort td:nth-child(3){color:var(--warn);font-weight:600}
 .ks-split small{font-weight:400}
+.ks-calcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px 24px}
+.ks-det h4{margin:4px 0;font-size:13px;color:var(--muted);font-weight:600}
+.ks-calc{width:100%}
+.ks-calc tr.sum td{font-weight:600;border-top:2px solid var(--line)}
+.ks-calc tr.good td:last-child{color:var(--good)}
+.ks-calc tr.bad td:last-child{color:var(--bad)}
+.ks-calcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px 24px}
+.ks-det h4{margin:4px 0;font-size:13px;color:var(--muted);font-weight:600}
+.ks-calc{width:100%}
+.ks-calc tr.sum td{font-weight:600;border-top:2px solid var(--line)}
+.ks-calc tr.good td:last-child{color:var(--good)}
+.ks-calc tr.bad td:last-child{color:var(--bad)}
+.ks-calc td:last-child{white-space:nowrap;vertical-align:top}
+.ks .lb-fotobtn{display:inline-flex;align-items:center;gap:8px;align-self:flex-start}
