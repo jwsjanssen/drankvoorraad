@@ -13,7 +13,7 @@ if(where)where.textContent=SES.label;
 if(SES.loc)document.body.setAttribute('data-loc',SES.loc);
 
 var DAGEN=['zo','ma','di','wo','do','vr','za'],MND=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
-var COLS=['check','checklog','park','parklog','temp','templog','logboek','kamer','gevonden'],D={},got={},ready=false;
+var COLS=['check','checklog','park','parklog','temp','templog','logboek','kamer','gevonden','kassa'],D={},got={},ready=false;
 /* management ziet ook wanneer er voor het laatst voorraad is geteld */
 if(SES.mgmt)COLS.push('counts');
 COLS.forEach(function(c){D[c]={}});
@@ -155,6 +155,13 @@ function summary(p){
       Object.keys(v).forEach(function(k){var x=v[k];if(!x||x.gone||!x.wat||(x.st&&x.st!=='bewaard'))return;g.bew++;if(String(x.d||x.t||'').slice(0,10)<=gr)g.over++})});
     s.gevonden=g;if(g.over)s.open++;
   }
+  if(p.kassa&&window.DV_KASSA){
+    /* kassa tellen (kassa.js): gisteren niet geteld (pas als er eerder al is geteld), vanaf 21:00 de telling van vandaag,
+       enveloppen die na 6 uur nog niet als in de kluis bevestigd zijn, en kassaverschillen die management nog niet heeft gezien */
+    var q=s.kassa=window.DV_KASSA.state(D.kassa,p.key,new Date());
+    q.mis=!q.gis&&!!q.first&&q.first<q.gisDag;q.avond=!q.nu&&new Date().getHours()>=21;
+    if(q.mis){s.open++;s.bad++}if(q.avond)s.open++;s.open+=q.kluis.length;
+  }
   if(p.diensten&&window.DV_DIENST){
     var o=window.DV_DIENST.nu(p,new Date());
     if(o){s.ho=o;s.hoDone=window.DV_DIENST.gedaan(D.logboek,p.logVan||p.key,o);if(!s.hoDone){s.open++;if(o.late)s.bad++}}
@@ -219,6 +226,10 @@ function nuCard(s){
     if(r.late)bad.push(nuRow('bad','kamerborg/?p='+p.key,'Kamerborg',n(r.late,'borg','borgen')+' nog in de kas, gast al vertrokken','Openen'));
     if(r.dep)warn.push(nuRow('warn','kamerborg/?p='+p.key,'Kamerborg',r.dep+' vandaag terugbetalen','Openen'));
     if(r.today<r.doel)warn.push(nuRow('warn','kamercontrole/?p='+p.key,'Kamercontrole','Nog '+(r.doel-r.today)+' van '+r.doel+' kamers','Controleren'))}
+  if(s.kassa){var q=s.kassa,kl='kassa/?p='+p.key;
+    if(q.mis)bad.push(nuRow('bad',kl,'Kassa tellen','De kassa van '+dayLabel(q.gisDag)+' is niet geteld','Tellen'));
+    if(q.kluis.length)warn.push(nuRow('warn',kl,'Kluis',n(q.kluis.length,'envelop','enveloppen')+' nog niet als in de kluis bevestigd','Bevestigen'));
+    if(q.avond)warn.push(nuRow('warn',kl,'Kassa tellen','Bij sluiting de kassa tellen','Tellen'))}
   if(s.gevonden&&s.gevonden.over)warn.push(nuRow('warn','gevonden/?p='+p.key+'#termijn','Gevonden voorwerpen',n(s.gevonden.over,'voorwerp','voorwerpen')+' langer dan 3 maanden in bewaring','Opruimen'));
   if(s.temp&&s.temp.set){var t=s.temp;
     if(t.bad)bad.push(nuRow('bad',p.key+'/','Temperaturen',n(t.bad,'koeling','koelingen')+' te warm','Openen'));
@@ -263,6 +274,7 @@ function laterLines(s){
     else if(per)later.push(c.l.name+' '+c.p.done+'/'+c.p.total+' ('+per+')');
   });
   if(s.rem&&s.rem.done)klaar.push('doorlopende taken '+s.rem.slot.label);
+  if(s.kassa){if(s.kassa.nu)klaar.push(s.kassa.nu.dicht?'kassa (dicht)':'kassa geteld');else if(!s.kassa.avond)later.push('kassa tellen bij sluiting')}
   var h='';
   if(klaar.length)h+='<a class="rp-line" href="'+cl+'"><span class="rp-ico good" aria-hidden="true">✓</span><span><span>Klaar:</span> '+klaar.map(function(x){return '<span>'+esc(x)+'</span>'}).join(', ')+'</span></a>';
   if(later.length)h+='<a class="rp-line" href="'+cl+'"><span class="rp-ico" aria-hidden="true">◷</span><span><span>Straks en later:</span> '+later.map(function(x){return '<span>'+esc(x)+'</span>'}).join(', ')+'</span></a>';
@@ -281,6 +293,7 @@ function renderPlek(p){
   if(p.stage)L.push(['stage/','Mijn stage']);
   if(p.haccp)L.push(['haccp/?p='+p.key,'HACCP']);
   if(p.derving)L.push(['derving/?p='+p.key,'Derving']);
+  if(p.kassa)L.push(['kassa/?p='+p.key,'Kassa tellen']);
   if(L.length)h+='<nav class="rp-links" aria-label="Ook op deze afdeling">'+L.map(function(x){return '<a class="btn small" href="'+x[0]+'">'+esc(x[1])+'</a>'}).join('')+'</nav>';
   return h+'</section>';
 }
@@ -326,6 +339,12 @@ function attention(){
       if(r.late)A.push(['bad',who,'Kamerborg: '+r.late+' te laat terugbetaald','kamerborg/?p='+p.key]);
       if(r.dep)A.push(['warn',who,'Kamerborg: '+r.dep+' vandaag terugbetalen','kamerborg/?p='+p.key]);
       if(r.low)A.push(['warn',who,'Kamercontrole: '+n(r.low,'kamer','kamers')+' met aandachtspunten','kamercontrole/?p='+p.key])}
+    if(s.kassa){var q=s.kassa,kl='kassa/?p='+p.key;
+      if(q.mis)A.push(['bad',who,'Kassa '+dayLabel(q.gisDag)+' niet geteld',kl]);
+      q.short.forEach(function(x){A.push(['bad',who,'Kassaverschil '+dayLabel(x.dag)+': '+eurFmt(-window.DV_KASSA.calc(x).fooi)+' te weinig',kl])});
+      if(q.kluis.length)A.push(['warn',who,n(q.kluis.length,'envelop','enveloppen')+' niet als in de kluis bevestigd',kl]);
+      /* wisselgeld: van een soort munt of biljet minder in de kassa dan de vaste indeling (laatste telling) */
+      if(q.wissel)A.push(['warn',who,'Te weinig wisselgeld: '+q.wissel.tekort.map(function(t){return t[0]>=1?'€ '+t[0]:Math.round(t[0]*100)+' ct'}).join(', '),kl])}
     if(s.ho&&!s.hoDone&&s.ho.late)A.push(['bad',who,'Overdracht '+s.ho.begin+' niet gedaan','?p='+p.key]);
     var lk=p.logVan||(p.log?p.key:'');
     if(lk&&!seenLog[lk]&&window.DV_LOGBOEK){seenLog[lk]=1;var g=window.DV_LOGBOEK.state(D.logboek,lk,now);

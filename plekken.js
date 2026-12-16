@@ -21,7 +21,7 @@ window.DV_PLEKKEN=[
   {key:'floats-stage',loc:'FLOATS',area:'Stage',logVan:'floats-receptie',stage:true},
   {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'altstadt-bar'},
-  {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}
+  {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,kassa:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}
 ];
 /* Indeling bij het inloggen: locatie › onderdeel › afdeling. Onder elk onderdeel staat ook management:
    die ziet alles van de afdelingen eronder (en bij restaurant en ALTSTADT de inkoop en het overzicht van de locatie).
@@ -86,6 +86,96 @@ window.DV_DOORLOPEND={
      logboek/<plek>_<JJJJ-MM>.ho = {'<JJJJ-MM-DD>_<UUMM>':{t,by,dienst,e}}   e = id van de notitie (geen e = niets bijzonders)
    Een overdrachtsnotitie is een gewone notitie met ho:'<JJJJ-MM-DD>_<UUMM>'; ze staat niet open (geen actie). Na een uur
    zonder antwoord geldt de overdracht als te laat; beantwoorden kan tot de volgende dienst begint. */
+/* Kassa tellen (ALTSTADT bar, december 2026); de pagina is kassa.js. Rekenregels zoals op het papieren formulier:
+     F = geteld in de kassalade − wisselgeld + boodschappenbonnen     G = pin (Maestro + Visa + Mastercard + Amex) + F
+     fooi = G − omzet volgens de kassabon (A)                            envelop = geteld − wisselgeld (de fooi blijft erin)
+   Een negatieve fooi is een kassaverschil (te weinig). De kassadag loopt tot 06:00 's ochtends.
+   Gegevens: kassa/<plek>_<JJJJ-MM> = {page, t:{<id>:{dag,t,by,A,B,C,D,E,kas,tel,H,stempel,note,foto,fp,kluis,ok,dicht,gone}},
+                                        af:{<id>:{t,dag,bedrag,by,note,gone}}}   (af = afgestort uit de kluis) */
+window.DV_KASSA={
+  /* blauwe munten: consumptiemunten van het theater, € 5 per stuk van het theater; niet in de omzet, mee in de envelop.
+     Afrekeningen met het theater: kassa/<plek>_<JJJJ-MM>.th[<id>] = {t,dag,aantal,by,note,gone} */
+  BLAUW:5,
+  blauw:function(docs,K){
+    var self=this,tot=0,af=0,last=null;
+    this.items(docs,K).forEach(function(x){if(!x.dicht)tot+=x.blauw||0});
+    Object.keys(docs||{}).forEach(function(id){if(id.indexOf(K+'_')!==0)return;var a=(docs[id]||{}).th||{};
+      Object.keys(a).forEach(function(k){var x=a[k];if(x&&!x.gone&&typeof x.aantal==='number'){af+=x.aantal;if(!last||x.t>last.t)last=x}})});
+    return {tot:tot,af:af,open:tot-af,bedrag:(tot-af)*self.BLAUW,last:last};
+  },
+  WISSEL:150,BILJET:[200,100,50,20,10,5],MUNT:[2,1,0.5,0.2,0.1,0.05],
+  /* de vaste indeling van het wisselgeld (€ 150), van Jan Willem 16 december 2026: 1×20, 7×10, 2×5 en € 50 aan munten */
+  DOEL:{'200':0,'100':0,'50':0,'20':1,'10':7,'5':2,'2':10,'1':10,'0.5':20,'0.2':30,'0.1':30,'0.05':20},
+  key:function(v){return String(v).replace('.','_')},
+  /* Wat blijft er in de kassa en wat gaat in de envelop? Uit de getelde stuks (n: {waarde: aantal}) kiest dit precies € 150
+     zo dicht mogelijk bij de vaste indeling: te weinig van een soort weegt zwaar, te veel licht, en grote biljetten
+     blijven liever niet achter. Lukt € 150 precies niet, dan het bedrag dat er het dichtst bij ligt (liever iets meer).
+     Geeft {laat:{waarde:aantal}, som, tekort:[[waarde,aantal,doel]]} — tekort = minder in de kassa dan de indeling. */
+  plan:function(n){
+    var self=this,V=this.BILJET.concat(this.MUNT),U=V.map(function(v){return Math.round(v*20)}),T=Math.round(this.WISSEL*20),tot=0;
+    V.forEach(function(v,i){tot+=(n[v]||0)*U[i]});
+    var A=Math.min(tot,T+4000),INF=1e9,cost=new Float64Array(A+1).fill(INF),pick=[];cost[0]=0;
+    V.forEach(function(v,i){
+      var u=U[i],cnt=n[v]||0,t=self.DOEL[String(v)]||0,nc=new Float64Array(A+1).fill(INF),pk=new Int16Array(A+1);
+      for(var a=0;a<=A;a++){if(cost[a]>=INF)continue;
+        for(var k=0;k<=cnt;k++){var b=a+k*u;if(b>A)break;
+          var c=cost[a]+(k<t?4*(t-k):(k-t)*(v>=50?6:1));
+          if(c<nc[b]){nc[b]=c;pk[b]=k}}}
+      cost=nc;pick.push(pk);
+    });
+    var best=-1;
+    for(var d=0;d<=A&&best<0;d++){if(T+d<=A&&cost[T+d]<INF)best=T+d;else if(T-d>=0&&cost[T-d]<INF)best=T-d}
+    var laat={},tekort=[],b=Math.max(best,0);
+    for(var i=V.length-1;i>=0;i--){var k=best<0?0:pick[i][b];b-=k*U[i];laat[V[i]]=k}
+    V.forEach(function(v){var t=self.DOEL[String(v)]||0;if(laat[v]<t)tekort.push([v,laat[v],t])});
+    return {laat:laat,som:best<0?0:best/20,tekort:tekort};
+  },
+  r2:function(x){return Math.round((+x||0)*100)/100},
+  ymd:function(d){function p2(n){return (n<10?'0':'')+n}return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())},
+  day:function(now){var d=new Date((now||new Date()).getTime());if(d.getHours()<6)d.setDate(d.getDate()-1);return this.ymd(d)},
+  add:function(s,n){var a=s.split('-'),d=new Date(+a[0],+a[1]-1,+a[2]+n,12);return this.ymd(d)},
+  items:function(docs,K){
+    var out=[];
+    Object.keys(docs||{}).forEach(function(id){
+      if(id.indexOf(K+'_')!==0)return;var t=(docs[id]||{}).t||{};
+      Object.keys(t).forEach(function(k){var x=t[k];if(!x||typeof x!=='object'||x.gone||!/^\d{4}-\d{2}-\d{2}$/.test(x.dag||''))return;var o={id:k,doc:id};for(var f in x)o[f]=x[f];out.push(o)});
+    });
+    return out.sort(function(a,b){return a.dag<b.dag?1:a.dag>b.dag?-1:(a.t<b.t?1:-1)});
+  },
+  /* per kassadag de laatste telling */
+  perDag:function(docs,K){var m={};this.items(docs,K).forEach(function(x){if(!m[x.dag])m[x.dag]=x});return m},
+  /* wisselgeld aan het begin van een kassadag: wat de laatste eerdere telling achterliet */
+  begin:function(docs,K,dag){var it=this.items(docs,K);for(var i=0;i<it.length;i++){var x=it[i];if(x.dag<dag&&!x.dicht&&x.left!=null)return x.left}return this.WISSEL},
+  calc:function(x){
+    /* W0 = wisselgeld aan het begin van de dag (wat de vorige telling achterliet), L = wat er nu achterblijft; oudere tellingen: € 150 */
+    var r=this.r2,W0=x.W0!=null?x.W0:this.WISSEL,L=x.left!=null?x.left:this.WISSEL,pin=r(r(x.B)+r(x.C)+r(x.D)+r(x.E)),F=r(r(x.kas)-W0+r(x.H)),G=r(pin+F);
+    return {pin:pin,F:F,G:G,fooi:r(G-r(x.A)),env:r(r(x.kas)-L),W0:W0,L:L};
+  },
+  afs:function(docs,K){
+    var out=[];
+    Object.keys(docs||{}).forEach(function(id){if(id.indexOf(K+'_')!==0)return;var a=(docs[id]||{}).af||{};
+      Object.keys(a).forEach(function(k){var x=a[k];if(x&&!x.gone&&typeof x.bedrag==='number'){var o={id:k,doc:id};for(var f in x)o[f]=x[f];out.push(o)}})});
+    return out.sort(function(a,b){return a.t<b.t?1:-1});
+  },
+  /* wat er volgens de enveloppen in de kluis hoort te liggen: alle enveloppen min wat er is afgestort */
+  saldo:function(docs,K){
+    var self=this,m=this.perDag(docs,K),s=0;
+    Object.keys(m).forEach(function(d){var x=m[d];if(!x.dicht)s+=self.calc(x).env});
+    this.afs(docs,K).forEach(function(a){s-=a.bedrag});
+    return this.r2(s);
+  },
+  state:function(docs,K,now){
+    now=now||new Date();
+    var self=this,m=this.perDag(docs,K),dag=this.day(now),gis=this.add(dag,-1),van=this.add(dag,-14),short=[],kluis=[];
+    Object.keys(m).forEach(function(d){var x=m[d];if(x.dicht||d<van)return;
+      if(!x.ok&&self.calc(x).fooi<-0.5)short.push(x);
+      if(!x.kluis&&(now-new Date(x.t))>6*3600000)kluis.push(x)});
+    var ds=Object.keys(m).sort();
+    var lastTel=null;for(var j=ds.length-1;j>=0;j--){if(!m[ds[j]].dicht){lastTel=m[ds[j]];break}}
+    return {dag:dag,nu:m[dag]||null,gisDag:gis,gis:m[gis]||null,short:short,kluis:kluis,last:ds.length?m[ds[ds.length-1]]:null,first:ds[0]||null,
+            wissel:lastTel&&lastTel.tekort&&lastTel.tekort.length?lastTel:null};
+  }
+};
 window.DV_DIENST={
   nu:function(p,now){
     var ds=p&&p.diensten;if(!ds||!ds.length)return null;
