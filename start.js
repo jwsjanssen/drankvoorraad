@@ -294,6 +294,7 @@ function renderPlek(p){
   if(p.haccp)L.push(['haccp/?p='+p.key,'HACCP']);
   if(p.derving)L.push(['derving/?p='+p.key,'Derving']);
   if(p.kassa)L.push(['kassa/?p='+p.key,'Kassa tellen']);
+  if(p.turf)L.push(['turf/?p='+p.key,'Turven']);
   if(L.length)h+='<nav class="rp-links" aria-label="Ook op deze afdeling">'+L.map(function(x){return '<a class="btn small" href="'+x[0]+'">'+esc(x[1])+'</a>'}).join('')+'</nav>';
   return h+'</section>';
 }

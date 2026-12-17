@@ -10,7 +10,7 @@
    logAfd:[…] = de standaard afdelingen van dit logboek (anders DV_LOGBOEK.afd0; Admin kan ze aanpassen);
    checks:false = (nog) geen checklijsten;
    kamers:true = kamercontrole en kamerborg (kamers.js);
-   verkoop:true = verkoop uit de kassa naast de voorraad (verkoop.js);
+   verkoop:true = verkoop uit de kassa naast de voorraad (verkoop.js); turf:true = turven, bijvoorbeeld bij een event (turf.js);
    voorraad:true = deze plek telt een eigen voorraad (voorraad/?p=<key>);
    stage:true = de stagiairs: het stageprogramma (stage/, stage.js). Begeleiders en management komen er via het menu. */
 window.DV_PLEKKEN=[
@@ -21,7 +21,7 @@ window.DV_PLEKKEN=[
   {key:'floats-stage',loc:'FLOATS',area:'Stage',logVan:'floats-receptie',stage:true},
   {key:'floats-technisch',loc:'FLOATS',area:'Technische dienst',logVan:'floats-receptie',logFilter:'Technische dienst',checks:false},
   {key:'altstadt-keuken',loc:'ALTSTADT',area:'Keuken',temp:true,haccp:true,derving:true,voorraad:true,logVan:'altstadt-bar'},
-  {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,kassa:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}
+  {key:'altstadt-bar',loc:'ALTSTADT',area:'Bar',temp:true,voorraad:true,log:true,kassa:true,turf:true,logAfd:['Keuken','Bar','Technische dienst','Algemeen']}
 ];
 /* Indeling bij het inloggen: locatie › onderdeel › afdeling. Onder elk onderdeel staat ook management:
    die ziet alles van de afdelingen eronder (en bij restaurant en ALTSTADT de inkoop en het overzicht van de locatie).
