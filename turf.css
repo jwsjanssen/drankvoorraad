@@ -3,10 +3,6 @@
 .tu .btn.small{min-height:36px;padding:0 12px;font-size:13.5px}
 .tu-tabs{align-self:stretch;display:flex}
 .tu-tabs button{flex:1}
-.tu-mult{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.tu-mlabel{font-weight:600;color:var(--muted);margin-right:4px}
-.tu-mult button{min-width:52px;min-height:52px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;touch-action:manipulation}
-.tu-mult button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .tu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 @media (min-width:600px){.tu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:820px){.tu-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -62,7 +58,49 @@
 .tu-pn small{display:block;font-weight:400;color:var(--muted)}
 .tu-pa{display:flex;gap:6px;flex-wrap:wrap}
 .tu-hint{font-size:13.5px;margin:0}
-.tu-mult{flex-wrap:nowrap}
-.tu-mult button{flex:1 1 0;min-width:0;max-width:72px}
-@media (max-width:520px){.tu-mlabel{display:none}}
 @media (min-width:820px){.tu-tile{min-height:150px}}
+/* bestelling: de cijfers op de tegels zijn alleen wat nog bevestigd moet worden */
+.tu-tile.in{box-shadow:0 0 0 3px var(--ink)}
+.tu-tile.flash{box-shadow:0 0 0 4px var(--accent)}
+.tu-order{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;flex-direction:column;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.18);border:2px solid var(--accent)}
+.tu-ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:30vh;overflow:auto}
+.tu-ol li{display:flex;align-items:center;gap:10px}
+.tu-on{flex:1;min-width:0}
+.tu-op{font-variant-numeric:tabular-nums;color:var(--muted)}
+.tu-opm{display:flex;gap:6px}
+.tu-opm button{width:44px;height:40px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);font-size:22px;line-height:1;touch-action:manipulation}
+.tu-obtn{display:flex;gap:8px}
+.tu-ok{flex:1;min-height:58px;font-size:18px}
+.tu-tip{margin:0;text-align:center}
+/* aantal: 2–6 en ? (zelf invullen); geldt voor de volgende tik */
+.tu-mult{display:flex;align-items:center;gap:6px}
+.tu-mlabel{font-weight:600;color:var(--muted);margin-right:4px}
+.tu-mult>button{flex:1 1 0;min-width:0;max-width:80px;min-height:52px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;touch-action:manipulation}
+.tu-mult>button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tu-ask{display:flex;gap:6px;flex:1 1 0;min-width:0;max-width:200px}
+.tu-ask .input{min-height:52px;font-size:20px;text-align:center;min-width:0}
+.tu-ask .btn{min-height:52px}
+.tu-mhint{margin:-6px 0 0;font-weight:600;color:var(--accent)}
+@media (max-width:520px){.tu-mlabel{display:none}}
+/* events */
+.tu-pick,.tu-evform{display:flex;flex-direction:column;gap:10px}
+.tu-evs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.tu-ev{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:16px;min-height:76px;border:2px solid var(--accent);border-radius:12px;background:var(--surface);touch-action:manipulation}
+.tu-ev b{font-size:18px}
+.tu-ev small{color:var(--muted)}
+.tu-evrow{display:flex;gap:8px;flex-wrap:wrap}
+.tu-evrow .input{flex:1 1 220px;min-height:52px;font-size:17px}
+.tu-evrow .btn{min-height:52px;font-size:16px}
+.tu-evbar{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:var(--r);padding:8px 12px}
+.tu-evname{flex:1;min-width:0;display:flex;flex-direction:column}
+.tu-evname small{color:var(--muted);font-size:12px}
+.tu-evname b{font-size:17px;overflow-wrap:anywhere}
+.tu-evhd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tu-evhd>div{flex:1;min-width:180px}
+.tu-evhd p{margin:2px 0 0;font-size:13.5px}
+.tu-ask{flex:2 1 0;max-width:180px;gap:4px}
+.tu-ask .input{flex:1;width:0;padding:0 4px}
+.tu-ask .btn{padding:0 10px}
+.tu-ok{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
+.tu-ok small{font-size:13px;font-weight:600;opacity:.9}
+@media (max-width:520px){.tu-ol{max-height:22vh}}
