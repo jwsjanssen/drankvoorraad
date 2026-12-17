@@ -12,7 +12,11 @@
    Bij vertrek afmelden (sleutel terug = keyBack, borg terug = depBack).
    mews = de medewerker heeft bevestigd dat de parkeerkosten in Mews (het hotelsysteem) zijn opgeboekt.
    Een verhuring loopt van de dag van aankomst (from) tot de dag van vertrek (to). De plek telt als bezet op from t/m de dag vóór to:
-   op de vertrekdag kan dezelfde plek weer aan een volgende gast. */
+   op de vertrekdag kan dezelfde plek weer aan een volgende gast. Op zo'n wisseldag tellen de tijden: heeft de vertrekkende
+   gast een tijd "vertrek uiterlijk" (t2), dan moet de volgende gast een tijd "aankomst vanaf" (t1) hebben die niet eerder is
+   (Jan Willem, 17 december 2026: anders konden twee auto's tegelijk op dezelfde plek staan).
+   Een plek kan nooit geactiveerd worden zolang er een andere gast op die plek geactiveerd is waarvan de parkeersleutel nog
+   niet terug is: eerst die gast afmelden (Jan Willem, 17 december 2026). Dat geldt ook bij het verzetten naar een andere plek. */
 (function(){
 'use strict';
 
@@ -287,6 +291,9 @@ function mewsBtn(id,m){
   return '<div class="field"><span class="flabel">Kosten in Mews</span><button type="button" class="btn mews" id="'+id+'" aria-pressed="'+(m?'true':'false')+'"><span class="mews-box" aria-hidden="true">✓</span><span><b>Kosten opgeboekt in Mews</b><small>'+(m?esc(stampText(m)):'Tik om te bevestigen dat de parkeerkosten op de kamer of reservering staan.')+'</small></span></button></div>';
 }
 function summary(b){return '<p class="note"><b>Plek '+esc(spotName(b.spot))+' · '+esc(b.name||'Gast zonder naam')+'</b><br>'+esc(dayLabel(b.from))+' tot '+esc(dayLabel(b.to))+' · '+nights(b.from,b.to)+' '+(nights(b.from,b.to)===1?'nacht':'nachten')+'</p>'}
+/* wisseldag: gast a vertrekt op de dag dat gast b aankomt, op dezelfde plek. Botsen ze in tijd?
+   Alleen als a een vertrektijd heeft: dan moet b een aankomsttijd hebben die even laat of later is. */
+function turnClash(a,b){return a.kind==='gast'&&b.kind==='gast'&&!a.noshow&&!b.noshow&&a.spot===b.spot&&a.to===b.from&&!!a.t2&&(!b.t1||b.t1<a.t2)}
 /* stap 1: reserveren (of een bestaande reservering, verhuring of blokkade aanpassen) */
 function openBooking(bid,sid,kind,day0){
   var b=bid?bookings().filter(function(x){return x.id===bid})[0]:null;if(bid&&!b)return;
@@ -341,11 +348,18 @@ function doSaveBooking(){
       f[x[1]]=c.checked?((old&&old[x[1]])||stamp()):null;
     });
     f.mews=$('#b-mews').getAttribute('aria-pressed')==='true'?((old&&old.mews)||stamp()):null;
+    if(f.keyOut&&!f.keyBack&&(!old||!old.keyOut||old.spot!==spot)){var busy=stillThere({id:bid},spot);if(busy){msg.textContent=inUseText(busy,spot);return}}
     if($('#b-out')&&!f.keyOut&&(f.keyBack||f.depBack)){msg.textContent='Een plek die niet geactiveerd is, kan geen sleutel of borg terug hebben. Haal die vinkjes weg of laat de activering staan.';return}
   }
   if(!(kind==='gast'&&f.noshow)){
     var clash=all.filter(function(o){return o.id!==bid&&o.spot===spot&&!o.noshow&&o.from<to&&from<o.to})[0];
     if(clash){msg.textContent='Plek '+spotName(spot)+' is in die periode al '+(clash.kind==='blok'?'geblokkeerd ('+clash.name+')':'gereserveerd voor '+(clash.name||'een gast'))+', van '+dayLabel(clash.from)+' tot '+dayLabel(clash.to)+'. Kies een andere plek of andere datums.';return}
+    if(kind==='gast'){
+      var me2={kind:'gast',spot:spot,from:from,to:to,t1:f.t1,t2:f.t2,noshow:null},others=all.filter(function(o){return o.id!==bid});
+      var prev=others.filter(function(o){return turnClash(o,me2)})[0],next=others.filter(function(o){return turnClash(me2,o)})[0];
+      if(prev){msg.textContent='Op '+dayLabel(from)+' staat '+(prev.name||'een gast')+' nog tot '+prev.t2+' op plek '+spotName(spot)+'. Vul bij Tijden een aankomst vanaf '+prev.t2+' of later in, of kies een andere plek.';$('#b-t1').focus();return}
+      if(next){msg.textContent='Op '+dayLabel(to)+' komt '+(next.name||'een gast')+' op plek '+spotName(spot)+(next.t1?' vanaf '+next.t1:' (zonder aankomsttijd)')+'. Vertrek uiterlijk '+f.t2+' past daar niet bij: kies een eerdere vertrektijd, pas de aankomsttijd van die gast aan, of kies een andere plek.';$('#b-t2').focus();return}
+    }
   }
   if(kind==='gast'&&!f.mews&&!f.noshow&&!sheet.hasAttribute('data-warned')){
     sheet.setAttribute('data-warned','');
@@ -365,18 +379,29 @@ function doSaveBooking(){
 function openActivate(bid){
   var b=bookings().filter(function(x){return x.id===bid})[0];if(!b)return;
   if(!needName())return;
+  var blk=stillThere(b);
   var h='<h2>Plek activeren</h2>'+summary(b)
     +'<div class="grid2"><div class="field"><label for="a-room">Kamernummer</label><input class="input" id="a-room" autocomplete="off" maxlength="20" inputmode="numeric" value="'+esc(b.room)+'"></div>'
     +'<div class="field"><label for="a-plate">Kenteken</label><input class="input" id="a-plate" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="bv. AB-123-C" value="'+esc(plateFmt(b.plate))+'"><label class="dchk" style="min-height:0;font-size:13px;font-weight:500"><input type="checkbox" id="a-noplate"><span>Kenteken onbekend</span></label></div></div>'
     +'<div class="field"><span class="flabel" id="a-dep-l">Borg</span><div class="seg soft" role="group" aria-labelledby="a-dep-l" id="a-dep">'+Object.keys(DEP).map(function(k){return '<button type="button" data-dep="'+k+'" aria-pressed="'+(b.dep===k)+'">'+DEP[k]+'</button>'}).join('')+'</div></div>'
     +(b.mews?'':mewsBtn('a-mews',null))
+    +(blk?'<div class="note bad"><p style="margin:0 0 10px">'+esc(inUseText(blk,b.spot))+'</p><button type="button" class="btn" data-out="'+esc(blk.id)+'">'+esc((blk.name||'Gast')+' afmelden')+'</button></div>':'')
     +'<p class="note">Met Activeren leg je vast dat de sleutel nu is uitgegeven.</p>'
-    +'<p class="gate-msg" id="a-msg" role="alert" style="min-height:0"></p><div class="spread"><button class="btn ghost" data-bid="'+esc(b.id)+'">Reservering aanpassen</button><span class="rowflex"><button class="btn ghost" data-close>Annuleren</button><button class="btn primary" id="a-save">Activeren</button></span></div>';
+    +'<p class="gate-msg" id="a-msg" role="alert" style="min-height:0"></p><div class="spread"><button class="btn ghost" data-bid="'+esc(b.id)+'">Reservering aanpassen</button><span class="rowflex"><button class="btn ghost" data-close>Annuleren</button><button class="btn primary" id="a-save"'+(blk?' disabled':'')+'>Activeren</button></span></div>';
   openModal(h);$('#modal .sheet').setAttribute('data-bid',bid);
   setTimeout(function(){var f=$(b.room?'#a-plate':'#a-room');if(f)f.focus()},50);
 }
+/* staat er op deze plek nog een andere gast die is geactiveerd en zijn sleutel nog niet heeft teruggegeven? Dan kan de plek niet geactiveerd worden. */
+function stillThere(b,spot){
+  spot=spot||b.spot;
+  return bookings().filter(function(o){return o.id!==b.id&&o.spot===spot&&o.kind==='gast'&&!o.noshow&&o.keyOut&&!o.keyBack})
+    .sort(function(x,y){return x.to<y.to?-1:1})[0]||null;
+}
+function inUseText(o,spot){return 'Plek '+spotName(spot)+' is nog in gebruik: '+(o.name||'een gast')+(o.room?' (kamer '+o.room+')':'')+' is geactiveerd, vertrek '+dayLabel(o.to)+(o.t2?' vóór '+o.t2:'')+', en de parkeersleutel is nog niet terug. Meld die gast eerst af; pas daarna kun je deze plek activeren.'}
 function doActivate(){
-  var bid=$('#modal .sheet').getAttribute('data-bid'),b=bookings().filter(function(x){return x.id===bid})[0],msg=$('#a-msg');if(!b)return;
+  var sheet=$('#modal .sheet'),bid=sheet.getAttribute('data-bid'),b=bookings().filter(function(x){return x.id===bid})[0],msg=$('#a-msg');if(!b)return;
+  var o=stillThere(b);
+  if(o){msg.textContent=inUseText(o,b.spot);return}
   var room=$('#a-room').value.trim(),plate=$('#a-noplate').checked?'ONBEKEND':plateFmt($('#a-plate').value),depBtn=$('#a-dep [aria-pressed="true"]');
   if(!room){msg.textContent='Vul het kamernummer in.';$('#a-room').focus();return}
   if(!plate){msg.textContent='Vul het kenteken in, of vink aan dat het onbekend is.';$('#a-plate').focus();return}
