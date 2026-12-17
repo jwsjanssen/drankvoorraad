@@ -3,14 +3,13 @@
 .tu .btn.small{min-height:36px;padding:0 12px;font-size:13.5px}
 .tu-tabs{align-self:stretch;display:flex}
 .tu-tabs button{flex:1}
-.tu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media (min-width:600px){.tu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (min-width:820px){.tu-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.tu-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:132px;padding:12px 8px;border:0;border-radius:14px;background:var(--kl,#E3DFDA);color:#231D1A;box-shadow:inset 0 -3px 0 rgba(0,0,0,.08);touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .08s}
+/* altijd drie tegels naast elkaar, op telefoon en iPad (Jan Willem, 17 december 2026) */
+.tu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tu-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:112px;padding:10px 4px;border:0;border-radius:14px;background:var(--kl,#E3DFDA);color:#231D1A;box-shadow:inset 0 -3px 0 rgba(0,0,0,.08);touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .08s}
 .tu-tile:active{transform:scale(.96)}
 .tu-tile.flash{box-shadow:0 0 0 4px var(--accent)}
-.tu-ic{font-size:52px;line-height:1}
-.tu-naam{font-weight:700;font-size:17px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+.tu-ic{font-size:40px;line-height:1}
+.tu-naam{font-weight:700;font-size:15px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .tu-prijs{font-size:13px;opacity:.7;font-variant-numeric:tabular-nums}
 .tu-badge{position:absolute;top:8px;right:8px;min-width:30px;height:30px;padding:0 8px;border-radius:99px;background:#231D1A;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 .tu-last{display:flex;flex-direction:column;gap:8px}
@@ -58,7 +57,7 @@
 .tu-pn small{display:block;font-weight:400;color:var(--muted)}
 .tu-pa{display:flex;gap:6px;flex-wrap:wrap}
 .tu-hint{font-size:13.5px;margin:0}
-@media (min-width:820px){.tu-tile{min-height:150px}}
+
 /* bestelling: de cijfers op de tegels zijn alleen wat nog bevestigd moet worden */
 .tu-tile.in{box-shadow:0 0 0 3px var(--ink)}
 .tu-tile.flash{box-shadow:0 0 0 4px var(--accent)}
@@ -104,3 +103,12 @@
 .tu-ok{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
 .tu-ok small{font-size:13px;font-weight:600;opacity:.9}
 @media (max-width:520px){.tu-ol{max-height:22vh}}
+@media (min-width:600px){.tu-grid{gap:12px}.tu-tile{min-height:150px}.tu-ic{font-size:56px}.tu-naam{font-size:18px}}
+.tu-tile .tu-badge{top:6px;right:6px}
+/* volgorde slepen */
+.tu-sortc{display:flex;flex-direction:column;gap:8px}
+.tu-sort .tu-stile{cursor:grab;touch-action:none;min-height:96px}
+.tu-sort .tu-stile .tu-ic{font-size:34px}
+.tu-grip{position:absolute;top:4px;right:8px;font-size:18px;opacity:.45}
+.tu-stile.drag{opacity:.85;transform:scale(1.06);box-shadow:0 8px 24px rgba(0,0,0,.25),0 0 0 3px var(--accent);z-index:2;cursor:grabbing}
+body.tu-dragging{-webkit-user-select:none;user-select:none;cursor:grabbing}

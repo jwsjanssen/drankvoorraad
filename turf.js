@@ -269,6 +269,10 @@ function kaartHtml(){
       '<div class="tu-fbtn"><button type="submit" class="btn primary">Opslaan</button><button type="button" class="btn ghost" data-cancel="1">Annuleren</button></div></form>';
   }else h+='<button type="button" class="btn primary tu-new" data-new="1">+ Product toevoegen</button>';
   if(!ps.length)return h+(e?'':'<div class="card empty"><h3>Nog geen producten</h3><p>Voeg de producten toe die je gaat verkopen. Ze komen als grote tegels op het turfscherm, in deze volgorde.</p></div>');
+  /* volgorde: hetzelfde raster als het turfscherm; sleep een tegel naar een andere plek (Jan Willem, 17 december 2026) */
+  var zicht=ps.filter(function(p){return !p.uit});
+  if(!e&&zicht.length>1)h+='<div class="card tu-sortc"><h3>Volgorde op het turfscherm</h3><p class="muted tu-hint">Houd een tegel vast en sleep hem naar een andere plek. De nieuwe volgorde wordt meteen opgeslagen.</p>'+
+    '<div class="tu-grid tu-sort">'+zicht.map(function(p){return '<div class="tu-tile tu-stile" data-sid="'+esc(p.id)+'" style="--kl:'+KLEUR[p.kl]+'"><span class="tu-ic" aria-hidden="true">'+esc(p.ic||p.naam.charAt(0))+'</span><span class="tu-naam" translate="no">'+esc(p.naam)+'</span><span class="tu-grip" aria-hidden="true">⠿</span></div>'}).join('')+'</div></div>';
   h+='<ul class="card tu-plist">'+ps.map(function(p,i){
     return '<li class="'+(p.uit?'uit':'')+'"><span class="tu-pic" style="background:'+KLEUR[p.kl]+'" aria-hidden="true">'+esc(p.ic||p.naam.charAt(0))+'</span>'+
       '<span class="tu-pn">'+nm(p.naam)+'<small>'+(p.prijs?eur(p.prijs):'geen prijs')+(p.uit?' · verborgen':'')+'</small></span>'+
@@ -300,6 +304,7 @@ function move(id,dir){
 
 /* ---------- tekenen ---------- */
 function renderAll(force){
+  if(S.drag){S.pend=true;return}
   if(!force&&view.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)){S.pend=true;return}
   S.pend=false;loadMine();
   if(!S.ready){view.innerHTML='<div class="empty"><h3>Turven laden…</h3></div>';return}
@@ -344,6 +349,30 @@ view.addEventListener('submit',function(ev){ev.preventDefault();
   if(ev.target.id==='tu-askf'){var v=parseInt(($('#tu-ask').value||'').replace(/\D/g,''),10);S.ask=false;S.mult=v>0&&v<1000?v:1;renderAll(true);return}
   if(ev.target.id==='tu-evform'){startEv();return}
   if(ev.target.id==='tu-form'){var e=S.edit;e.naam=$('#tu-naam').value;saveProd()}});
+/* slepen in het volgorde-raster (muis, vinger en pen) */
+view.addEventListener('pointerdown',function(ev){
+  var t=ev.target.closest('.tu-sort .tu-stile');if(!t||!MGMT||(ev.button&&ev.button!==0))return;
+  ev.preventDefault();S.drag={el:t,x:ev.clientX,y:ev.clientY,moved:false,start:[].map.call(t.parentNode.children,function(c){return c.getAttribute('data-sid')}).join()};
+});
+document.addEventListener('pointermove',function(ev){
+  var d=S.drag;if(!d)return;
+  if(!d.moved){if(Math.abs(ev.clientX-d.x)+Math.abs(ev.clientY-d.y)<6)return;d.moved=true;d.el.classList.add('drag');document.body.classList.add('tu-dragging')}
+  ev.preventDefault();
+  var under=document.elementFromPoint(ev.clientX,ev.clientY),t=under&&under.closest('.tu-sort .tu-stile');
+  if(!t||t===d.el)return;
+  var kids=[].slice.call(t.parentNode.children),a=kids.indexOf(d.el),b=kids.indexOf(t);
+  t.parentNode.insertBefore(d.el,a<b?t.nextSibling:t);
+},{passive:false});
+function endDrag(){
+  var d=S.drag;if(!d)return;S.drag=null;
+  d.el.classList.remove('drag');document.body.classList.remove('tu-dragging');
+  var ids=[].map.call(d.el.parentNode.children,function(c){return c.getAttribute('data-sid')});
+  if(!d.moved||ids.join()===d.start){if(S.pend)renderAll(false);return}
+  var rest=prods(true).filter(function(p){return ids.indexOf(p.id)<0}).map(function(p){return p.id}),patch={};
+  ids.concat(rest).forEach(function(id,k){patch[id]={volg:k+1}});
+  putKaart(patch).then(function(){toast('Volgorde opgeslagen.');renderAll(true)},function(){toast(FOUT);renderAll(true)});
+}
+document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',endDrag);
 view.addEventListener('focusout',function(){setTimeout(function(){if(S.pend)renderAll(false)},0)});
 window.addEventListener('online',function(){if(Object.keys(S.q).length)flush()});
 
